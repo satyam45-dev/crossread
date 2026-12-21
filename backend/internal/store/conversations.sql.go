@@ -91,6 +91,33 @@ func (q *Queries) ListConversationsByUser(ctx context.Context, userID uuid.UUID)
 	return items, nil
 }
 
+const renameConversation = `-- name: RenameConversation :one
+UPDATE conversations
+SET title = $3
+WHERE id = $1 AND user_id = $2
+RETURNING id, user_id, title, created_at, updated_at
+`
+
+type RenameConversationParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+	Title  *string   `json:"title"`
+}
+
+// Leaves updated_at alone: a rename shouldn't reorder the sidebar.
+func (q *Queries) RenameConversation(ctx context.Context, arg RenameConversationParams) (Conversation, error) {
+	row := q.db.QueryRow(ctx, renameConversation, arg.ID, arg.UserID, arg.Title)
+	var i Conversation
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const touchConversation = `-- name: TouchConversation :exec
 UPDATE conversations
 SET updated_at = now()

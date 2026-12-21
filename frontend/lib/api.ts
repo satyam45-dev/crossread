@@ -198,6 +198,15 @@ export function setPassword(token: string, password: string): Promise<void> {
   return postAuth("/api/auth/password/set", { token, password });
 }
 
+// PATCH /api/conversations/{id}: 422 for a blank or over-80-character title.
+export function renameConversation(id: string, title: string): Promise<Conversation> {
+  return request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+}
+
 // GET /api/settings/llm-key; 404 if none.
 export function getLLMKey(): Promise<LLMKeyInfo> {
   return request<LLMKeyInfo>("/api/settings/llm-key");

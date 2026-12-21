@@ -137,6 +137,8 @@ type Querier interface {
 	PauseAgentRun(ctx context.Context, arg PauseAgentRunParams) (AgentRun, error)
 	// pending -> rejected. The run continues and the agent is told the reason.
 	RejectAgentAction(ctx context.Context, arg RejectAgentActionParams) (AgentAction, error)
+	// Leaves updated_at alone: a rename shouldn't reorder the sidebar.
+	RenameConversation(ctx context.Context, arg RenameConversationParams) (Conversation, error)
 	// awaiting_approval -> running. Admits 'running' so a retried resume job can
 	// reclaim; terminal runs match nothing.
 	ResumeAgentRun(ctx context.Context, id uuid.UUID) (AgentRun, error)

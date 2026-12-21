@@ -1,9 +1,12 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -137,4 +140,67 @@ func (s *Server) handleListConversationMessages(w http.ResponseWriter, r *http.R
 		})
 	}
 	writeJSON(w, logger, http.StatusOK, out)
+}
+
+// renameConversationRequest is the PATCH /api/conversations/{id} body.
+type renameConversationRequest struct {
+	Title string `json:"title"`
+}
+
+// handleRenameConversation sets a conversation's title. 404 for unknown and
+// not-owned ids alike.
+func (s *Server) handleRenameConversation(w http.ResponseWriter, r *http.Request) {
+	logger := s.deps.Logger
+	ctx := r.Context()
+
+	conversationID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, logger, http.StatusBadRequest, "conversation id must be a UUID")
+		return
+	}
+	user, ok := auth.UserFrom(ctx)
+	if !ok {
+		writeError(w, logger, http.StatusInternalServerError, "failed to rename conversation")
+		return
+	}
+	if !hasJSONContentType(r) {
+		writeError(w, logger, http.StatusUnsupportedMediaType, "content-type must be application/json")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
+	var req renameConversationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, logger, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		writeError(w, logger, http.StatusUnprocessableEntity, "title is required")
+		return
+	}
+	if utf8.RuneCountInString(title) > maxTitleRunes {
+		writeError(w, logger, http.StatusUnprocessableEntity, "title must be at most 80 characters")
+		return
+	}
+
+	c, err := store.New(s.deps.DB).RenameConversation(ctx, store.RenameConversationParams{
+		ID:     conversationID,
+		UserID: user.ID,
+		Title:  &title,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, logger, http.StatusNotFound, "conversation not found")
+			return
+		}
+		logger.Error("conversations: failed to rename", "conversation_id", conversationID, "error", err)
+		writeError(w, logger, http.StatusInternalServerError, "failed to rename conversation")
+		return
+	}
+	writeJSON(w, logger, http.StatusOK, conversationResponse{
+		ID:        c.ID,
+		Title:     c.Title,
+		CreatedAt: c.CreatedAt.Time.UTC(),
+		UpdatedAt: c.UpdatedAt.Time.UTC(),
+	})
 }
