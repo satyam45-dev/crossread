@@ -204,3 +204,43 @@ func (s *Server) handleRenameConversation(w http.ResponseWriter, r *http.Request
 		UpdatedAt: c.UpdatedAt.Time.UTC(),
 	})
 }
+
+// handleDeleteConversation deletes a conversation and everything under it.
+// 404 for unknown and not-owned ids alike; 409 while a run is still working.
+func (s *Server) handleDeleteConversation(w http.ResponseWriter, r *http.Request) {
+	logger := s.deps.Logger
+	ctx := r.Context()
+
+	conversationID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, logger, http.StatusBadRequest, "conversation id must be a UUID")
+		return
+	}
+	user, ok := auth.UserFrom(ctx)
+	if !ok {
+		writeError(w, logger, http.StatusInternalServerError, "failed to delete conversation")
+		return
+	}
+
+	q := store.New(s.deps.DB)
+	if _, err := q.GetConversation(ctx, store.GetConversationParams{ID: conversationID, UserID: user.ID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, logger, http.StatusNotFound, "conversation not found")
+			return
+		}
+		logger.Error("conversations: failed to load for delete", "conversation_id", conversationID, "error", err)
+		writeError(w, logger, http.StatusInternalServerError, "failed to delete conversation")
+		return
+	}
+	n, err := q.DeleteConversation(ctx, store.DeleteConversationParams{ID: conversationID, UserID: user.ID})
+	if err != nil {
+		logger.Error("conversations: failed to delete", "conversation_id", conversationID, "error", err)
+		writeError(w, logger, http.StatusInternalServerError, "failed to delete conversation")
+		return
+	}
+	if n == 0 {
+		writeError(w, logger, http.StatusConflict, "an answer is still being worked on; delete it once that finishes")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

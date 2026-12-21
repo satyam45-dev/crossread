@@ -7,12 +7,12 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { useAuthContext } from "@/components/nav/AppShell";
-import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Select } from "@base-ui/react/select";
 import { Check, ChevronDown, KeyRound } from "lucide-react";
 
 import { Page } from "@/components/nav/Page";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import {
   ApiRequestError,
@@ -128,7 +128,14 @@ export default function SettingsPage() {
                 <span className="size-1.5 rounded-full bg-emerald-500" />
                 Chat is on
               </span>
-              <DeleteKeyButton onConfirm={remove} />
+              {/* Deleting the key turns chat off, so it asks first. */}
+              <ConfirmDialog
+                trigger={<Button variant="destructive" size="sm">Delete</Button>}
+                title="Delete your API key?"
+                description="Chat stops working until you add a key again. The stored key is erased and can't be recovered."
+                confirmLabel="Delete key"
+                onConfirm={remove}
+              />
             </div>
           ) : (
             <p className="flex items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
@@ -217,30 +224,6 @@ export default function SettingsPage() {
         )}
       </div>
     </Page>
-  );
-}
-
-// Deleting the key turns chat off, so it asks first.
-function DeleteKeyButton({ onConfirm }: { onConfirm: () => void }) {
-  return (
-    <AlertDialog.Root>
-      <AlertDialog.Trigger render={<Button variant="destructive" size="sm" />}>Delete</AlertDialog.Trigger>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
-        <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-5 shadow-lg outline-hidden">
-          <AlertDialog.Title className="text-[15px] font-medium">Delete your API key?</AlertDialog.Title>
-          <AlertDialog.Description className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-            Chat stops working until you add a key again. The stored key is erased and can&apos;t be recovered.
-          </AlertDialog.Description>
-          <div className="mt-5 flex justify-end gap-2">
-            <AlertDialog.Close className={buttonVariants({ variant: "outline", size: "sm" })}>Cancel</AlertDialog.Close>
-            <AlertDialog.Close className={buttonVariants({ variant: "destructive", size: "sm" })} onClick={onConfirm}>
-              Delete key
-            </AlertDialog.Close>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
   );
 }
 

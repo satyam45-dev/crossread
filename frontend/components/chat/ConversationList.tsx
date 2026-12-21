@@ -1,12 +1,14 @@
 "use client";
 
-// Sidebar list of conversations: create, search, rename, select,
+// Sidebar list of conversations: create, search, rename, delete, select,
 // newest-updated first (the API already orders them).
 
 import { useRef, useState } from "react";
-import { Pencil, Plus, Search } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
+import { Ellipsis, Pencil, Plus, Search, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Conversation } from "@/lib/types";
@@ -20,6 +22,7 @@ interface Props {
   onNew: () => void;
   // Rejects with the API's reason; the edit stays open to retry.
   onRename: (id: string, title: string) => Promise<void>;
+  onDelete: (id: string) => void;
 }
 
 export function ConversationList({
@@ -28,9 +31,11 @@ export function ConversationList({
   onSelect,
   onNew,
   onRename,
+  onDelete,
 }: Props) {
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Conversation | null>(null);
 
   const q = query.trim().toLowerCase();
   const shown = conversations?.filter((c) => (c.title ?? "Untitled").toLowerCase().includes(q)) ?? null;
@@ -81,7 +86,7 @@ export function ConversationList({
                   onSave={(title) => onRename(c.id, title)}
                 />
               ) : (
-                <div key={c.id} className="group relative">
+                <div key={c.id} className="group relative rounded-lg has-data-popup-open:bg-accent/60">
                   <button
                     onClick={() => onSelect(c.id)}
                     aria-current={c.id === activeId ? "true" : undefined}
@@ -96,25 +101,50 @@ export function ConversationList({
                     </span>
                     <span className="nums text-xs text-muted-foreground">{ago(c.updated_at)}</span>
                   </button>
-                  <button
-                    onClick={() => setEditingId(c.id)}
-                    aria-label={`Rename “${c.title ?? "Untitled"}”`}
-                    className={cn(
-                      "absolute top-1.5 right-1.5 rounded-md p-1.5 text-muted-foreground transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100",
-                      c.id === activeId ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-                    )}
-                  >
-                    <Pencil className="size-3.5" />
-                  </button>
+                  <Menu.Root>
+                    <Menu.Trigger
+                      aria-label={`Options for “${c.title ?? "Untitled"}”`}
+                      className={cn(
+                        "absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 data-popup-open:opacity-100",
+                        c.id === activeId ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                      )}
+                    >
+                      <Ellipsis className="size-4" />
+                    </Menu.Trigger>
+                    <Menu.Portal>
+                      <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
+                        <Menu.Popup className="min-w-36 rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden">
+                          <Menu.Item onClick={() => setEditingId(c.id)} className={ITEM}>
+                            <Pencil className="size-3.5" />
+                            Rename
+                          </Menu.Item>
+                          <Menu.Item onClick={() => setDeleting(c)} className={cn(ITEM, "text-destructive")}>
+                            <Trash2 className="size-3.5" />
+                            Delete
+                          </Menu.Item>
+                        </Menu.Popup>
+                      </Menu.Positioner>
+                    </Menu.Portal>
+                  </Menu.Root>
                 </div>
               ),
             )
           )}
         </nav>
       </ScrollArea>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title="Delete chat?"
+        description={`This will delete “${deleting?.title ?? "Untitled"}” with its answers and traces. It can't be undone.`}
+        confirmLabel="Delete"
+        onConfirm={() => deleting && onDelete(deleting.id)}
+      />
     </div>
   );
 }
+
+const ITEM = "flex cursor-default items-center gap-2 rounded-md px-2.5 py-1.5 outline-none select-none data-highlighted:bg-accent";
 
 // Inline title editor: Enter saves, Escape cancels, blur saves.
 function RenameField({ initial, onSave, onDone }: { initial: string; onSave: (title: string) => Promise<void>; onDone: () => void }) {
