@@ -24,3 +24,15 @@ UPDATE conversations
 SET title = $3
 WHERE id = $1 AND user_id = $2
 RETURNING *;
+
+-- name: DeleteConversation :execrows
+-- Messages, runs and their traces cascade. Skipped (0 rows) while a run is
+-- still working on it; a run awaiting approval has no worker and may go.
+DELETE FROM conversations c
+WHERE c.id = $1 AND c.user_id = $2
+  AND NOT EXISTS (
+    SELECT 1 FROM agent_runs r
+    WHERE r.conversation_id = c.id
+      AND r.status IN ('pending', 'running')
+      AND r.created_at > now() - interval '30 minutes'
+  );

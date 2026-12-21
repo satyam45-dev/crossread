@@ -207,6 +207,11 @@ export function renameConversation(id: string, title: string): Promise<Conversat
   });
 }
 
+// DELETE /api/conversations/{id}: 409 while an answer is still running.
+export function deleteConversation(id: string): Promise<void> {
+  return request<void>(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 // GET /api/settings/llm-key; 404 if none.
 export function getLLMKey(): Promise<LLMKeyInfo> {
   return request<LLMKeyInfo>("/api/settings/llm-key");

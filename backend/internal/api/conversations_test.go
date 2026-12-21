@@ -350,3 +350,87 @@ func TestRenameConversation(t *testing.T) {
 		t.Errorf("80-rune title status = %d, want 200", rec.Code)
 	}
 }
+
+func deletePath(t *testing.T, h http.Handler, id string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, localRequest(http.MethodDelete, "/api/conversations/"+id, nil))
+	return rec
+}
+
+func conversationExists(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) bool {
+	t.Helper()
+	var ok bool
+	if err := pool.QueryRow(context.Background(),
+		`SELECT EXISTS (SELECT 1 FROM conversations WHERE id = $1)`, id).Scan(&ok); err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+// Delete removes the conversation with its messages and runs; foreign or
+// unknown ids 404 untouched; a live run blocks it with 409, a run awaiting
+// approval does not.
+func TestDeleteConversation(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	userID := seedUserID(t, pool, devUserEmail)
+	now := time.Now()
+	h := newChatRouter(pool, &stubEnqueuer{})
+
+	mine := seedConversationAt(t, pool, userID, "mine", now)
+	runID := seedAgentRun(t, pool, mine)
+	seedMessageAt(t, pool, mine, "assistant", "answer", &runID, now)
+	if rec := deletePath(t, h, mine.String()); rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204 (body %q)", rec.Code, rec.Body.String())
+	}
+	var left int
+	if err := pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM conversations WHERE id = $1) +
+		(SELECT count(*) FROM messages WHERE conversation_id = $1) +
+		(SELECT count(*) FROM agent_runs WHERE conversation_id = $1)`, mine).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Errorf("%d rows left behind, want the conversation, messages and runs gone", left)
+	}
+
+	otherID := seedUserID(t, pool, "someone-else@cortex.test")
+	foreign := seedConversationAt(t, pool, otherID, "foreign", now)
+	if rec := deletePath(t, h, foreign.String()); rec.Code != http.StatusNotFound {
+		t.Errorf("foreign status = %d, want 404", rec.Code)
+	}
+	if !conversationExists(t, pool, foreign) {
+		t.Error("foreign conversation was deleted")
+	}
+	if rec := deletePath(t, h, uuid.NewString()); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown status = %d, want 404", rec.Code)
+	}
+	if rec := deletePath(t, h, "nope"); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad id status = %d, want 400", rec.Code)
+	}
+
+	for _, tc := range []struct {
+		status string
+		want   int
+	}{
+		{"running", http.StatusConflict},
+		{"pending", http.StatusConflict},
+		{"awaiting_approval", http.StatusNoContent},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			c := seedConversationAt(t, pool, userID, tc.status, now)
+			if _, err := pool.Exec(ctx,
+				`INSERT INTO agent_runs (conversation_id, query, status, model) VALUES ($1, 'q', $2, $3)`,
+				c, tc.status, testModel); err != nil {
+				t.Fatal(err)
+			}
+			if rec := deletePath(t, h, c.String()); rec.Code != tc.want {
+				t.Errorf("status = %d, want %d (body %q)", rec.Code, tc.want, rec.Body.String())
+			}
+			if exists := conversationExists(t, pool, c); exists != (tc.want == http.StatusConflict) {
+				t.Errorf("exists = %v after %d", exists, tc.want)
+			}
+		})
+	}
+}

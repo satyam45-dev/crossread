@@ -41,6 +41,9 @@ type Querier interface {
 	CreatePasswordLink(ctx context.Context, arg CreatePasswordLinkParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	DeleteChunksByDocument(ctx context.Context, documentID uuid.UUID) error
+	// Messages, runs and their traces cascade. Skipped (0 rows) while a run is
+	// still working on it; a run awaiting approval has no worker and may go.
+	DeleteConversation(ctx context.Context, arg DeleteConversationParams) (int64, error)
 	DeleteExpiredPasswordLinks(ctx context.Context) (int64, error)
 	// Called on login; there is no background sweeper.
 	DeleteExpiredSessions(ctx context.Context) (int64, error)

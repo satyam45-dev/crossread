@@ -1,4 +1,4 @@
-// Sidebar search and inline rename.
+// Sidebar search, and the ⋯ menu: inline rename and confirmed delete.
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -16,11 +16,17 @@ const conv = (id: string, title: string): Conversation =>
 const list = [conv("a", "Offer email from Acme"), conv("b", "Jira sprint blockers"), conv("c", "Notion roadmap")];
 
 function setup(onRename = vi.fn().mockResolvedValue(undefined)) {
-  render(<ConversationList conversations={list} activeId="a" onSelect={vi.fn()} onNew={vi.fn()} onRename={onRename} />);
-  return { user: userEvent.setup(), onRename };
+  const onDelete = vi.fn();
+  render(<ConversationList conversations={list} activeId="a" onSelect={vi.fn()} onNew={vi.fn()} onRename={onRename} onDelete={onDelete} />);
+  return { user: userEvent.setup(), onRename, onDelete };
 }
 
-const titles = () => screen.queryAllByRole("button", { name: /^(?!Rename|New)/ }).map((b) => b.getAttribute("title"));
+async function choose(user: ReturnType<typeof userEvent.setup>, title: string, item: "Rename" | "Delete") {
+  await user.click(screen.getByRole("button", { name: `Options for “${title}”` }));
+  await user.click(await screen.findByRole("menuitem", { name: item }));
+}
+
+const titles = () => screen.queryAllByRole("button", { name: /^(?!Options|New)/ }).map((b) => b.getAttribute("title"));
 
 describe("ConversationList", () => {
   it("filters by title, case-insensitively, and says when nothing matches", async () => {
@@ -36,7 +42,7 @@ describe("ConversationList", () => {
 
   it("renames on Enter with the trimmed title", async () => {
     const { user, onRename } = setup();
-    await user.click(screen.getByRole("button", { name: "Rename “Notion roadmap”" }));
+    await choose(user, "Notion roadmap", "Rename");
     const field = screen.getByRole("textbox", { name: "Conversation title" });
     await user.clear(field);
     await user.type(field, "  Q1 roadmap  {Enter}");
@@ -48,7 +54,7 @@ describe("ConversationList", () => {
 
   it("cancels on Escape without saving", async () => {
     const { user, onRename } = setup();
-    await user.click(screen.getByRole("button", { name: "Rename “Notion roadmap”" }));
+    await choose(user, "Notion roadmap", "Rename");
     await user.type(screen.getByRole("textbox", { name: "Conversation title" }), "changed{Escape}");
 
     expect(screen.queryByRole("textbox", { name: "Conversation title" })).toBeNull();
@@ -57,10 +63,30 @@ describe("ConversationList", () => {
 
   it("keeps the field open with the reason when the rename fails", async () => {
     const { user } = setup(vi.fn().mockRejectedValue(new Error("title must be at most 80 characters")));
-    await user.click(screen.getByRole("button", { name: "Rename “Notion roadmap”" }));
+    await choose(user, "Notion roadmap", "Rename");
     await user.type(screen.getByRole("textbox", { name: "Conversation title" }), "x{Enter}");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("title must be at most 80 characters");
     expect(screen.getByRole("textbox", { name: "Conversation title" })).toBeInTheDocument();
+  });
+
+  it("deletes only after the dialog is confirmed", async () => {
+    const { user, onDelete } = setup();
+    await choose(user, "Jira sprint blockers", "Delete");
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete chat?" });
+    expect(dialog).toHaveTextContent("Jira sprint blockers");
+    expect(onDelete).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith("b");
+  });
+
+  it("keeps the chat when the delete dialog is cancelled", async () => {
+    const { user, onDelete } = setup();
+    await choose(user, "Jira sprint blockers", "Delete");
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(onDelete).not.toHaveBeenCalled();
   });
 });

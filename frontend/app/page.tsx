@@ -20,6 +20,7 @@ import {
   ApiRequestError,
   getConnections,
   getTrace,
+  deleteConversation,
   listConversations,
   renameConversation,
   listMessages,
@@ -300,6 +301,17 @@ export default function Home() {
           onRename={async (id, title) => {
             const renamed = await renameConversation(id, title);
             setConversations((prev) => prev?.map((c) => (c.id === id ? { ...c, title: renamed.title } : c)) ?? prev);
+          }}
+          onDelete={async (id) => {
+            setSendError(null);
+            try {
+              await deleteConversation(id);
+            } catch (err) {
+              setSendError(err instanceof ApiRequestError ? err.message : "failed to delete conversation");
+              return;
+            }
+            setConversations((prev) => prev?.filter((c) => c.id !== id) ?? prev);
+            if (id === activeConversationId) startNewConversation();
           }}
         />
       </aside>

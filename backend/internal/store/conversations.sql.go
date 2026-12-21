@@ -35,6 +35,32 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 	return i, err
 }
 
+const deleteConversation = `-- name: DeleteConversation :execrows
+DELETE FROM conversations c
+WHERE c.id = $1 AND c.user_id = $2
+  AND NOT EXISTS (
+    SELECT 1 FROM agent_runs r
+    WHERE r.conversation_id = c.id
+      AND r.status IN ('pending', 'running')
+      AND r.created_at > now() - interval '30 minutes'
+  )
+`
+
+type DeleteConversationParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+}
+
+// Messages, runs and their traces cascade. Skipped (0 rows) while a run is
+// still working on it; a run awaiting approval has no worker and may go.
+func (q *Queries) DeleteConversation(ctx context.Context, arg DeleteConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteConversation, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getConversation = `-- name: GetConversation :one
 SELECT id, user_id, title, created_at, updated_at FROM conversations
 WHERE id = $1 AND user_id = $2
