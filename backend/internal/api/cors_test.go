@@ -118,7 +118,7 @@ func TestCORSAdmitsOnlyTheConfiguredOrigin(t *testing.T) {
 					t.Errorf("Access-Control-Allow-Origin = %q, want %q", allowOrigin, testFrontendOrigin)
 				}
 				// PUT and DELETE are for /api/settings/llm-key.
-				const wantAllowMethods = "GET, POST, PUT, DELETE, OPTIONS"
+				const wantAllowMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 				if got := rec.Header().Get("Access-Control-Allow-Methods"); got != wantAllowMethods {
 					t.Errorf("Access-Control-Allow-Methods = %q, want %q", got, wantAllowMethods)
 				}

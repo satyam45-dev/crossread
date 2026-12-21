@@ -282,3 +282,71 @@ func TestListConversationsReportsTheRunStillInProgress(t *testing.T) {
 		t.Errorf("a run abandoned 2 hours ago still reads as in progress: %s", *a)
 	}
 }
+
+func patchTitle(t *testing.T, h http.Handler, id, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := localRequest(http.MethodPatch, "/api/conversations/"+id, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// Rename trims and stores the title without bumping updated_at; bad titles
+// are 422, and foreign or unknown ids 404 without touching the row.
+func TestRenameConversation(t *testing.T) {
+	pool := testPool(t)
+	userID := seedUserID(t, pool, devUserEmail)
+	updated := time.Date(2026, 8, 29, 10, 0, 0, 0, time.UTC)
+	mine := seedConversationAt(t, pool, userID, "hey can u check", updated)
+	otherID := seedUserID(t, pool, "someone-else@cortex.test")
+	foreign := seedConversationAt(t, pool, otherID, "foreign", updated)
+	h := newChatRouter(pool, &stubEnqueuer{})
+
+	rec := patchTitle(t, h, mine.String(), `{"title":"  Offer email from Acme  "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
+	}
+	var got conversationBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
+	}
+	if got.Title == nil || *got.Title != "Offer email from Acme" {
+		t.Errorf("title = %v, want the trimmed title", got.Title)
+	}
+	var stored string
+	var storedAt time.Time
+	if err := pool.QueryRow(context.Background(),
+		`SELECT title, updated_at FROM conversations WHERE id = $1`, mine).Scan(&stored, &storedAt); err != nil {
+		t.Fatal(err)
+	}
+	if stored != "Offer email from Acme" || !storedAt.Equal(updated) {
+		t.Errorf("stored = (%q, %v), want the new title and updated_at unchanged", stored, storedAt)
+	}
+
+	for _, tc := range []struct {
+		name, id, body string
+		want           int
+	}{
+		{"blank title", mine.String(), `{"title":"   "}`, http.StatusUnprocessableEntity},
+		{"title too long", mine.String(), `{"title":"` + strings.Repeat("é", 81) + `"}`, http.StatusUnprocessableEntity},
+		{"malformed JSON", mine.String(), `{"title":`, http.StatusBadRequest},
+		{"not a uuid", "nope", `{"title":"x"}`, http.StatusBadRequest},
+		{"foreign conversation", foreign.String(), `{"title":"mine now"}`, http.StatusNotFound},
+		{"unknown conversation", uuid.NewString(), `{"title":"x"}`, http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if rec := patchTitle(t, h, tc.id, tc.body); rec.Code != tc.want {
+				t.Errorf("status = %d, want %d (body %q)", rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+	if err := pool.QueryRow(context.Background(),
+		`SELECT title FROM conversations WHERE id = $1`, foreign).Scan(&stored); err != nil || stored != "foreign" {
+		t.Errorf("foreign title = %q (err %v), want it untouched", stored, err)
+	}
+	// An exactly-80-character title is allowed.
+	if rec := patchTitle(t, h, mine.String(), `{"title":"`+strings.Repeat("é", 80)+`"}`); rec.Code != http.StatusOK {
+		t.Errorf("80-rune title status = %d, want 200", rec.Code)
+	}
+}

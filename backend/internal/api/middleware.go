@@ -69,7 +69,7 @@ func corsMiddleware(allowedOrigin string, exemptPaths ...string) func(http.Handl
 			if !isExempt && allowedOrigin != "" && r.Header.Get("Origin") == allowedOrigin {
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", allowedOrigin)
-				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 				// Safe only because the origin is a single exact match. Credentials with a
 				// reflected or wildcard origin would hand every site the user's session.
 				h.Set("Access-Control-Allow-Credentials", "true")

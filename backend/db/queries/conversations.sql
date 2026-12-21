@@ -17,3 +17,10 @@ ORDER BY updated_at DESC;
 UPDATE conversations
 SET updated_at = now()
 WHERE id = $1;
+
+-- name: RenameConversation :one
+-- Leaves updated_at alone: a rename shouldn't reorder the sidebar.
+UPDATE conversations
+SET title = $3
+WHERE id = $1 AND user_id = $2
+RETURNING *;

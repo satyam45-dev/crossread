@@ -21,6 +21,7 @@ import {
   getConnections,
   getTrace,
   listConversations,
+  renameConversation,
   listMessages,
   sendChat,
 } from "@/lib/api";
@@ -295,6 +296,10 @@ export default function Home() {
           onNew={() => {
             setPanel(null);
             startNewConversation();
+          }}
+          onRename={async (id, title) => {
+            const renamed = await renameConversation(id, title);
+            setConversations((prev) => prev?.map((c) => (c.id === id ? { ...c, title: renamed.title } : c)) ?? prev);
           }}
         />
       </aside>
