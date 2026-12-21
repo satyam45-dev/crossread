@@ -7,10 +7,12 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { useAuthContext } from "@/components/nav/AppShell";
-import { KeyRound } from "lucide-react";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Select } from "@base-ui/react/select";
+import { Check, ChevronDown, KeyRound } from "lucide-react";
 
 import { Page } from "@/components/nav/Page";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ApiRequestError,
@@ -19,6 +21,11 @@ import {
   putLLMKey,
 } from "@/lib/api";
 import type { LLMKeyInfo } from "@/lib/types";
+
+const PROVIDERS = [
+  { value: "openai", label: "OpenAI" },
+  { value: "gemini", label: "Gemini (coming soon)", disabled: true },
+];
 
 // KeyRequiredBanner explains a redirect here from 409 llm_key_required.
 function KeyRequiredBanner() {
@@ -121,9 +128,7 @@ export default function SettingsPage() {
                 <span className="size-1.5 rounded-full bg-emerald-500" />
                 Chat is on
               </span>
-              <Button variant="destructive" size="sm" onClick={remove}>
-                Delete
-              </Button>
+              <DeleteKeyButton onConfirm={remove} />
             </div>
           ) : (
             <p className="flex items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">
@@ -139,19 +144,43 @@ export default function SettingsPage() {
               void save();
             }}
           >
-            <label className="flex flex-col gap-1.5 text-sm">
-              Provider
-              <select
+            <div className="flex flex-col gap-1.5 text-sm">
+              <span id="provider-label">Provider</span>
+              <Select.Root
+                items={PROVIDERS}
                 value={provider}
-                onChange={(e) => setProvider(e.target.value)}
-                className="h-10 rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                onValueChange={(v) => v && setProvider(v)}
               >
-                <option value="openai">OpenAI</option>
-                <option value="gemini" disabled>
-                  Gemini (coming soon)
-                </option>
-              </select>
-            </label>
+                <Select.Trigger
+                  aria-labelledby="provider-label"
+                  className="flex h-10 items-center justify-between rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <Select.Value />
+                  <Select.Icon>
+                    <ChevronDown className="size-4 text-muted-foreground" />
+                  </Select.Icon>
+                </Select.Trigger>
+                <Select.Portal>
+                  <Select.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
+                    <Select.Popup className="min-w-(--anchor-width) rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden">
+                      {PROVIDERS.map((p) => (
+                        <Select.Item
+                          key={p.value}
+                          value={p.value}
+                          disabled={p.disabled}
+                          className="flex cursor-default items-center justify-between gap-3 rounded-md px-2.5 py-1.5 outline-none select-none data-disabled:text-muted-foreground data-disabled:opacity-60 data-highlighted:bg-accent"
+                        >
+                          <Select.ItemText>{p.label}</Select.ItemText>
+                          <Select.ItemIndicator>
+                            <Check className="size-3.5" />
+                          </Select.ItemIndicator>
+                        </Select.Item>
+                      ))}
+                    </Select.Popup>
+                  </Select.Positioner>
+                </Select.Portal>
+              </Select.Root>
+            </div>
             <label className="flex flex-col gap-1.5 text-sm">
               API key
               <Input
@@ -188,6 +217,30 @@ export default function SettingsPage() {
         )}
       </div>
     </Page>
+  );
+}
+
+// Deleting the key turns chat off, so it asks first.
+function DeleteKeyButton({ onConfirm }: { onConfirm: () => void }) {
+  return (
+    <AlertDialog.Root>
+      <AlertDialog.Trigger render={<Button variant="destructive" size="sm" />}>Delete</AlertDialog.Trigger>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+        <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card p-5 shadow-lg outline-hidden">
+          <AlertDialog.Title className="text-[15px] font-medium">Delete your API key?</AlertDialog.Title>
+          <AlertDialog.Description className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+            Chat stops working until you add a key again. The stored key is erased and can&apos;t be recovered.
+          </AlertDialog.Description>
+          <div className="mt-5 flex justify-end gap-2">
+            <AlertDialog.Close className={buttonVariants({ variant: "outline", size: "sm" })}>Cancel</AlertDialog.Close>
+            <AlertDialog.Close className={buttonVariants({ variant: "destructive", size: "sm" })} onClick={onConfirm}>
+              Delete key
+            </AlertDialog.Close>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 

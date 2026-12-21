@@ -60,10 +60,12 @@ describe("SettingsPage key form", () => {
     expect(
       screen.getByRole("button", { name: "Validate & save" }),
     ).toBeDisabled(); // nothing typed yet
+    // The styled dropdown lists its options once opened.
+    await userEvent.setup().click(screen.getByRole("combobox", { name: "Provider" }));
     expect(
-      screen.getByRole("option", { name: /Gemini \(coming soon\)/ }),
-    ).toBeDisabled();
-    expect(screen.getByRole("option", { name: "OpenAI" })).toBeEnabled();
+      await screen.findByRole("option", { name: /Gemini \(coming soon\)/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: "OpenAI" })).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows provider and last4 only for a stored key", async () => {
@@ -128,9 +130,26 @@ describe("SettingsPage key form", () => {
     render(<SettingsPage />);
 
     await user.click(await screen.findByRole("button", { name: "Delete" }));
+    // Nothing is deleted until the dialog is confirmed.
+    expect(await screen.findByRole("alertdialog", { name: "Delete your API key?" })).toBeInTheDocument();
+    expect(api.deleteLLMKey).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Delete key" }));
 
     await waitFor(() => expect(api.deleteLLMKey).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/No key on file/)).toBeInTheDocument();
+  });
+
+  it("keeps the key when the delete dialog is cancelled", async () => {
+    api.getLLMKey.mockResolvedValue({ provider: "openai", last4: "ab42" });
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(api.deleteLLMKey).not.toHaveBeenCalled();
+    expect(screen.getByText(/ab42/)).toBeInTheDocument();
   });
 
   it("explains the redirect when routed here by a 409 llm_key_required", async () => {
