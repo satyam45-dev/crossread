@@ -36,6 +36,7 @@ export interface Conversation {
   title: string | null;
   created_at: string;
   updated_at: string;
+  pinned: boolean;
   // The run still in progress (or awaiting approval) here.
   active_run_id?: string;
 }

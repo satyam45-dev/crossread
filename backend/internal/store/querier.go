@@ -109,6 +109,7 @@ type Querier interface {
 	ListAgentActionsForUser(ctx context.Context, arg ListAgentActionsForUserParams) ([]AgentAction, error)
 	// Numeric marker order ([2] before [10]), not evidence.seq discovery order.
 	ListCitationsByRun(ctx context.Context, agentRunID uuid.UUID) ([]ListCitationsByRunRow, error)
+	// Pinned first (most recently pinned on top), then newest-updated.
 	ListConversationsByUser(ctx context.Context, userID uuid.UUID) ([]Conversation, error)
 	// NULL disables a filter. ILIKE is enough at this corpus size; snippets are cut in Go.
 	ListDocuments(ctx context.Context, arg ListDocumentsParams) ([]ListDocumentsRow, error)
@@ -148,6 +149,8 @@ type Querier interface {
 	// <=> is cosine distance, so similarity = 1 - distance, ordered ascending.
 	// The operator must match the index's vector_cosine_ops or the index is ignored.
 	SearchDocumentChunks(ctx context.Context, arg SearchDocumentChunksParams) ([]SearchDocumentChunksRow, error)
+	// Re-pinning keeps the original pin time; updated_at is left alone.
+	SetConversationPinned(ctx context.Context, arg SetConversationPinnedParams) (Conversation, error)
 	SetUserConnectionError(ctx context.Context, arg SetUserConnectionErrorParams) error
 	// Zero rows means no such connection (404).
 	SetUserConnectionWrites(ctx context.Context, arg SetUserConnectionWritesParams) (int64, error)

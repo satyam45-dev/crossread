@@ -9,7 +9,7 @@ import { LogOut, Settings } from "lucide-react";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
-import { logout } from "@/lib/api";
+import { Avatar, signOut } from "@/components/nav/AccountMenu";
 import type { Me } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -33,15 +33,6 @@ export function Header({
   if (isPublicPath(pathname)) return null;
 
   const items = navItems.filter((item) => indexingAvailable || !item.needsIndex);
-
-  const signOut = async () => {
-    try {
-      await logout();
-    } finally {
-      // Hard navigation drops all client state from the ended session.
-      window.location.assign("/login");
-    }
-  };
 
   const link = (href: string) =>
     cn(
@@ -67,22 +58,15 @@ export function Header({
       <div className="ml-auto flex items-center gap-1.5">
         <ThemeToggle />
         {me && (
-          <>
+          // On the chat page the sidebar's account menu has these from md up.
+          <div className={cn("flex items-center gap-1.5", pathname === "/" && "md:hidden")}>
             <Link href="/settings" className={cn(link("/settings"), "flex items-center gap-1.5")} aria-current={pathname === "/settings" ? "page" : undefined}>
               <Settings className="size-4 sm:hidden" aria-hidden="true" />
               <span className="max-sm:sr-only">Settings</span>
             </Link>
             <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
             <span className="flex items-center gap-2 pl-1" title={me.email}>
-              {me.avatar_url ? (
-                // next/image would need a remotePatterns allowlist for no gain on a 28px avatar.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={me.avatar_url} alt="" className="size-7 rounded-full" referrerPolicy="no-referrer" />
-              ) : (
-                <span className="flex size-7 items-center justify-center rounded-full bg-accent text-xs font-medium uppercase">
-                  {(me.name || me.email).slice(0, 1)}
-                </span>
-              )}
+              <Avatar me={me} />
               <span className="hidden max-w-[22ch] truncate text-sm text-muted-foreground lg:inline">
                 {me.name || me.email}
               </span>
@@ -91,7 +75,7 @@ export function Header({
               <LogOut className="size-3.5" />
               <span className="hidden sm:inline">Log out</span>
             </Button>
-          </>
+          </div>
         )}
       </div>
     </header>

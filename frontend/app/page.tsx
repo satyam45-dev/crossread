@@ -22,7 +22,7 @@ import {
   getTrace,
   deleteConversation,
   listConversations,
-  renameConversation,
+  updateConversation,
   listMessages,
   sendChat,
 } from "@/lib/api";
@@ -299,8 +299,18 @@ export default function Home() {
             startNewConversation();
           }}
           onRename={async (id, title) => {
-            const renamed = await renameConversation(id, title);
+            const renamed = await updateConversation(id, { title });
             setConversations((prev) => prev?.map((c) => (c.id === id ? { ...c, title: renamed.title } : c)) ?? prev);
+          }}
+          onPin={async (id, pinned) => {
+            setSendError(null);
+            try {
+              await updateConversation(id, { pinned });
+            } catch (err) {
+              setSendError(err instanceof ApiRequestError ? err.message : "failed to pin conversation");
+              return;
+            }
+            refreshConversations(); // the server decides the pinned order
           }}
           onDelete={async (id) => {
             setSendError(null);

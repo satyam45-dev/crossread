@@ -14,7 +14,7 @@ import (
 const createConversation = `-- name: CreateConversation :one
 INSERT INTO conversations (user_id, title)
 VALUES ($1, $2)
-RETURNING id, user_id, title, created_at, updated_at
+RETURNING id, user_id, title, created_at, updated_at, pinned_at
 `
 
 type CreateConversationParams struct {
@@ -31,6 +31,7 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 		&i.Title,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinnedAt,
 	)
 	return i, err
 }
@@ -62,7 +63,7 @@ func (q *Queries) DeleteConversation(ctx context.Context, arg DeleteConversation
 }
 
 const getConversation = `-- name: GetConversation :one
-SELECT id, user_id, title, created_at, updated_at FROM conversations
+SELECT id, user_id, title, created_at, updated_at, pinned_at FROM conversations
 WHERE id = $1 AND user_id = $2
 `
 
@@ -81,16 +82,18 @@ func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams
 		&i.Title,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinnedAt,
 	)
 	return i, err
 }
 
 const listConversationsByUser = `-- name: ListConversationsByUser :many
-SELECT id, user_id, title, created_at, updated_at FROM conversations
+SELECT id, user_id, title, created_at, updated_at, pinned_at FROM conversations
 WHERE user_id = $1
-ORDER BY updated_at DESC
+ORDER BY pinned_at DESC NULLS LAST, updated_at DESC
 `
 
+// Pinned first (most recently pinned on top), then newest-updated.
 func (q *Queries) ListConversationsByUser(ctx context.Context, userID uuid.UUID) ([]Conversation, error) {
 	rows, err := q.db.Query(ctx, listConversationsByUser, userID)
 	if err != nil {
@@ -106,6 +109,7 @@ func (q *Queries) ListConversationsByUser(ctx context.Context, userID uuid.UUID)
 			&i.Title,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PinnedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -121,7 +125,7 @@ const renameConversation = `-- name: RenameConversation :one
 UPDATE conversations
 SET title = $3
 WHERE id = $1 AND user_id = $2
-RETURNING id, user_id, title, created_at, updated_at
+RETURNING id, user_id, title, created_at, updated_at, pinned_at
 `
 
 type RenameConversationParams struct {
@@ -140,6 +144,35 @@ func (q *Queries) RenameConversation(ctx context.Context, arg RenameConversation
 		&i.Title,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinnedAt,
+	)
+	return i, err
+}
+
+const setConversationPinned = `-- name: SetConversationPinned :one
+UPDATE conversations
+SET pinned_at = CASE WHEN $3::bool THEN coalesce(pinned_at, now()) END
+WHERE id = $1 AND user_id = $2
+RETURNING id, user_id, title, created_at, updated_at, pinned_at
+`
+
+type SetConversationPinnedParams struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+	Pinned bool      `json:"pinned"`
+}
+
+// Re-pinning keeps the original pin time; updated_at is left alone.
+func (q *Queries) SetConversationPinned(ctx context.Context, arg SetConversationPinnedParams) (Conversation, error) {
+	row := q.db.QueryRow(ctx, setConversationPinned, arg.ID, arg.UserID, arg.Pinned)
+	var i Conversation
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Title,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PinnedAt,
 	)
 	return i, err
 }
