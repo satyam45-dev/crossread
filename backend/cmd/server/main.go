@@ -28,6 +28,7 @@ import (
 	"cortex/internal/config"
 	"cortex/internal/connections"
 	"cortex/internal/jobs"
+	"cortex/internal/migrate"
 )
 
 const (
@@ -115,6 +116,11 @@ func run(logger *slog.Logger) error {
 
 	cfg, err := config.Load()
 	if err != nil {
+		return err
+	}
+
+	// Schema first, so this build never serves against an older one.
+	if err := migrate.Up(ctx, cfg.DatabaseURL, logger); err != nil {
 		return err
 	}
 
