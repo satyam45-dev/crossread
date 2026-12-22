@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cortex/internal/api"
+	"cortex/internal/auth"
 )
 
 // Email and password flow end to end, including link and session revocation.
@@ -152,5 +154,48 @@ func TestPasswordLinkRefusals(t *testing.T) {
 	}
 	if len(mail) != 0 {
 		t.Errorf("sent %d mails, want none", len(mail))
+	}
+}
+
+// Five wrong passwords lock the address with 429, even for the right
+// password; unknown addresses count the same; other addresses still sign in.
+func TestPasswordLoginLocksAfterRepeatedFailures(t *testing.T) {
+	pool := testPool(t)
+	var mail []sentMail
+	h := newPasswordRouter(t, pool, &mail, nil)
+	for _, email := range []string{"victim@cortex.test", "other@cortex.test"} {
+		hash, err := auth.HashPassword("Correct-horse-9")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(context.Background(), `INSERT INTO user_passwords (user_id, hash) VALUES ($1, $2)`,
+			seedUserID(t, pool, email), hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	login := func(email, pw string) *httptest.ResponseRecorder {
+		return postJSON(h, "/api/auth/password/login", `{"email":"`+email+`","password":"`+pw+`"}`)
+	}
+
+	for i := range 5 {
+		if rec := login("Victim@cortex.test", "wrong-guess"); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("guess %d: status = %d, want 401", i+1, rec.Code)
+		}
+	}
+	rec := login("victim@cortex.test", "Correct-horse-9")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("after 5 failures: status = %d, want 429 (body %q)", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Retry-After") == "" || !strings.Contains(rec.Body.String(), "try again in 15 min") {
+		t.Errorf("429 lacks Retry-After or the wait: header %q body %q", rec.Header().Get("Retry-After"), rec.Body.String())
+	}
+	if rec := login("other@cortex.test", "Correct-horse-9"); rec.Code != http.StatusNoContent {
+		t.Errorf("other address: status = %d, want 204", rec.Code)
+	}
+	for range 5 {
+		login("nobody@cortex.test", "x")
+	}
+	if rec := login("nobody@cortex.test", "x"); rec.Code != http.StatusTooManyRequests {
+		t.Errorf("unknown address: status = %d, want 429 like a real one", rec.Code)
 	}
 }

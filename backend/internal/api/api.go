@@ -123,7 +123,8 @@ type Deps struct {
 
 // Server holds the handler dependencies.
 type Server struct {
-	deps Deps
+	deps   Deps
+	logins *loginLimiter
 }
 
 // NewRouter builds the application router.
@@ -131,7 +132,7 @@ func NewRouter(deps Deps) http.Handler {
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
-	s := &Server{deps: deps}
+	s := &Server{deps: deps, logins: newLoginLimiter()}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)

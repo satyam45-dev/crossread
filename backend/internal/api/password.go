@@ -3,10 +3,12 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,10 +70,9 @@ func (s *Server) emailAllowed(email string) bool {
 	return len(s.deps.AllowedEmails) == 0 || slices.Contains(s.deps.AllowedEmails, email)
 }
 
-// handlePasswordLogin signs in with an email and password.
-//
-// ponytail: guessing is slowed only by the hash cost (~0.2s a try); add a
-// per-address failure counter if this sees real abuse.
+// handlePasswordLogin signs in with an email and password. After
+// loginMaxFailures wrong tries in loginFailureWindow the address is refused
+// with 429 until the oldest failure ages out.
 func (s *Server) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 	logger := s.deps.Logger
 	var req passwordLoginRequest
@@ -87,13 +88,22 @@ func (s *Server) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, logger, http.StatusForbidden, "not_allowed")
 		return
 	}
+	if wait := s.logins.retryAfter(email); wait > 0 {
+		minutes := int(wait.Round(time.Minute) / time.Minute)
+		minutes = max(minutes, 1)
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		writeError(w, logger, http.StatusTooManyRequests,
+			fmt.Sprintf("too many wrong passwords for this address — try again in %d min, or reset your password", minutes))
+		return
+	}
 
 	q := store.New(s.deps.DB)
 	row, err := q.GetUserPasswordByEmail(r.Context(), email)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || (err == nil && row.PasswordHash == nil):
-		// Same answer and timing for no account, no password and wrong password.
+		// Same answer, timing and counting for no account, no password and wrong password.
 		auth.CheckNoPassword(req.Password)
+		s.logins.fail(email)
 		writeError(w, logger, http.StatusUnauthorized, "wrong email or password")
 		return
 	case err != nil:
@@ -102,9 +112,11 @@ func (s *Server) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !auth.CheckPassword(*row.PasswordHash, req.Password) {
+		s.logins.fail(email)
 		writeError(w, logger, http.StatusUnauthorized, "wrong email or password")
 		return
 	}
+	s.logins.reset(email)
 	if err := s.startSession(w, r, q, row.ID); err != nil {
 		logger.Error("auth: start session", "error", err)
 		writeError(w, logger, http.StatusInternalServerError, "internal error")
