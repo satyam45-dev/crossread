@@ -161,7 +161,7 @@ func NewRouter(deps Deps) http.Handler {
 		r.Get("/runs/{id}/trace", s.handleGetRunTrace)
 		r.Get("/conversations", s.handleListConversations)
 		r.Get("/conversations/{id}/messages", s.handleListConversationMessages)
-		r.Patch("/conversations/{id}", s.handleRenameConversation)
+		r.Patch("/conversations/{id}", s.handleUpdateConversation)
 		r.Delete("/conversations/{id}", s.handleDeleteConversation)
 		r.Get("/settings/llm-key", s.handleGetLLMKey)
 		r.Put("/settings/llm-key", s.handlePutLLMKey)

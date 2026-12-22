@@ -434,3 +434,78 @@ func TestDeleteConversation(t *testing.T) {
 		})
 	}
 }
+
+// Pinning: pinned conversations list first (most recently pinned on top),
+// re-pinning keeps the pin time, unpinning returns it to date order, and
+// title and pinned can change in one request. Foreign ids 404.
+func TestPinConversation(t *testing.T) {
+	pool := testPool(t)
+	userID := seedUserID(t, pool, devUserEmail)
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	old := seedConversationAt(t, pool, userID, "old", base)
+	older := seedConversationAt(t, pool, userID, "older", base.Add(-time.Hour))
+	newest := seedConversationAt(t, pool, userID, "newest", base.Add(time.Hour))
+	otherID := seedUserID(t, pool, "someone-else@cortex.test")
+	foreign := seedConversationAt(t, pool, otherID, "foreign", base)
+	h := newChatRouter(pool, &stubEnqueuer{})
+
+	order := func() (ids []string, pinned []bool) {
+		t.Helper()
+		var got []struct {
+			ID     string `json:"id"`
+			Pinned bool   `json:"pinned"`
+		}
+		if err := json.Unmarshal(getPath(t, h, "/api/conversations").Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range got {
+			ids = append(ids, c.ID)
+			pinned = append(pinned, c.Pinned)
+		}
+		return ids, pinned
+	}
+	pin := func(id uuid.UUID, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		return patchTitle(t, h, id.String(), body)
+	}
+
+	if rec := pin(older, `{"pinned":true}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"pinned":true`) {
+		t.Fatalf("pin older: %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE conversations SET pinned_at = now() - interval '1 minute' WHERE id = $1`, older); err != nil {
+		t.Fatal(err)
+	}
+	if rec := pin(old, `{"pinned":true,"title":"Old, pinned"}`); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"title":"Old, pinned"`) {
+		t.Fatalf("pin+rename old: %d %s", rec.Code, rec.Body.String())
+	}
+	pin(older, `{"pinned":true}`) // re-pin keeps its earlier pin time
+	ids, pinned := order()
+	want := []string{old.String(), older.String(), newest.String()}
+	if strings.Join(ids, ",") != strings.Join(want, ",") || !pinned[0] || !pinned[1] || pinned[2] {
+		t.Errorf("order = %v pinned = %v, want old, older (pinned) then newest", ids, pinned)
+	}
+
+	pin(old, `{"pinned":false}`)
+	if ids, _ := order(); strings.Join(ids, ",") != strings.Join([]string{older.String(), newest.String(), old.String()}, ",") {
+		t.Errorf("after unpin order = %v, want older (pinned), newest, old", ids)
+	}
+
+	for name, tc := range map[string]struct {
+		id   uuid.UUID
+		body string
+		want int
+	}{
+		"foreign":         {foreign, `{"pinned":true}`, http.StatusNotFound},
+		"empty body":      {old, `{}`, http.StatusUnprocessableEntity},
+		"pinned not bool": {old, `{"pinned":"yes"}`, http.StatusBadRequest},
+	} {
+		if rec := pin(tc.id, tc.body); rec.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d", name, rec.Code, tc.want)
+		}
+	}
+	var pinnedAt *time.Time
+	if err := pool.QueryRow(context.Background(), `SELECT pinned_at FROM conversations WHERE id = $1`, foreign).Scan(&pinnedAt); err != nil || pinnedAt != nil {
+		t.Errorf("foreign pinned_at = %v (err %v), want untouched", pinnedAt, err)
+	}
+}

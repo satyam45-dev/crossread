@@ -9,9 +9,10 @@ SELECT * FROM conversations
 WHERE id = $1 AND user_id = $2;
 
 -- name: ListConversationsByUser :many
+-- Pinned first (most recently pinned on top), then newest-updated.
 SELECT * FROM conversations
 WHERE user_id = $1
-ORDER BY updated_at DESC;
+ORDER BY pinned_at DESC NULLS LAST, updated_at DESC;
 
 -- name: TouchConversation :exec
 UPDATE conversations
@@ -36,3 +37,10 @@ WHERE c.id = $1 AND c.user_id = $2
       AND r.status IN ('pending', 'running')
       AND r.created_at > now() - interval '30 minutes'
   );
+
+-- name: SetConversationPinned :one
+-- Re-pinning keeps the original pin time; updated_at is left alone.
+UPDATE conversations
+SET pinned_at = CASE WHEN sqlc.arg(pinned)::bool THEN coalesce(pinned_at, now()) END
+WHERE id = $1 AND user_id = $2
+RETURNING *;

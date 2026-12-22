@@ -22,6 +22,7 @@ type conversationResponse struct {
 	Title     *string   `json:"title"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Pinned    bool      `json:"pinned"`
 	// ActiveRunID is the run still in progress (or awaiting approval), so a
 	// reopened page can reattach.
 	ActiveRunID *uuid.UUID `json:"active_run_id,omitempty"`
@@ -37,7 +38,17 @@ type messageResponse struct {
 	CreatedAt  time.Time  `json:"created_at"`
 }
 
-// handleListConversations lists the user's conversations, newest-updated first.
+func toConversationResponse(c store.Conversation) conversationResponse {
+	return conversationResponse{
+		ID:        c.ID,
+		Title:     c.Title,
+		CreatedAt: c.CreatedAt.Time.UTC(),
+		UpdatedAt: c.UpdatedAt.Time.UTC(),
+		Pinned:    c.PinnedAt.Valid,
+	}
+}
+
+// handleListConversations lists the user's conversations: pinned first, then newest-updated.
 func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request) {
 	logger := s.deps.Logger
 	ctx := r.Context()
@@ -73,12 +84,7 @@ func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request)
 	// Never null: return [] for no conversations.
 	out := make([]conversationResponse, 0, len(conversations))
 	for _, c := range conversations {
-		resp := conversationResponse{
-			ID:        c.ID,
-			Title:     c.Title,
-			CreatedAt: c.CreatedAt.Time.UTC(),
-			UpdatedAt: c.UpdatedAt.Time.UTC(),
-		}
+		resp := toConversationResponse(c)
 		if id, ok := activeRun[c.ID]; ok {
 			resp.ActiveRunID = &id
 		}
@@ -142,14 +148,16 @@ func (s *Server) handleListConversationMessages(w http.ResponseWriter, r *http.R
 	writeJSON(w, logger, http.StatusOK, out)
 }
 
-// renameConversationRequest is the PATCH /api/conversations/{id} body.
-type renameConversationRequest struct {
-	Title string `json:"title"`
+// updateConversationRequest is the PATCH /api/conversations/{id} body; each
+// field is optional, at least one is required.
+type updateConversationRequest struct {
+	Title  *string `json:"title"`
+	Pinned *bool   `json:"pinned"`
 }
 
-// handleRenameConversation sets a conversation's title. 404 for unknown and
-// not-owned ids alike.
-func (s *Server) handleRenameConversation(w http.ResponseWriter, r *http.Request) {
+// handleUpdateConversation renames and/or pins a conversation. 404 for
+// unknown and not-owned ids alike.
+func (s *Server) handleUpdateConversation(w http.ResponseWriter, r *http.Request) {
 	logger := s.deps.Logger
 	ctx := r.Context()
 
@@ -160,7 +168,7 @@ func (s *Server) handleRenameConversation(w http.ResponseWriter, r *http.Request
 	}
 	user, ok := auth.UserFrom(ctx)
 	if !ok {
-		writeError(w, logger, http.StatusInternalServerError, "failed to rename conversation")
+		writeError(w, logger, http.StatusInternalServerError, "failed to update conversation")
 		return
 	}
 	if !hasJSONContentType(r) {
@@ -168,41 +176,46 @@ func (s *Server) handleRenameConversation(w http.ResponseWriter, r *http.Request
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
-	var req renameConversationRequest
+	var req updateConversationRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, logger, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
-	title := strings.TrimSpace(req.Title)
-	if title == "" {
-		writeError(w, logger, http.StatusUnprocessableEntity, "title is required")
+	if req.Title == nil && req.Pinned == nil {
+		writeError(w, logger, http.StatusUnprocessableEntity, "nothing to change: send title and/or pinned")
 		return
 	}
-	if utf8.RuneCountInString(title) > maxTitleRunes {
-		writeError(w, logger, http.StatusUnprocessableEntity, "title must be at most 80 characters")
-		return
+	var title string
+	if req.Title != nil {
+		title = strings.TrimSpace(*req.Title)
+		if title == "" {
+			writeError(w, logger, http.StatusUnprocessableEntity, "title is required")
+			return
+		}
+		if utf8.RuneCountInString(title) > maxTitleRunes {
+			writeError(w, logger, http.StatusUnprocessableEntity, "title must be at most 80 characters")
+			return
+		}
 	}
 
-	c, err := store.New(s.deps.DB).RenameConversation(ctx, store.RenameConversationParams{
-		ID:     conversationID,
-		UserID: user.ID,
-		Title:  &title,
-	})
+	q := store.New(s.deps.DB)
+	var c store.Conversation
+	if req.Title != nil {
+		c, err = q.RenameConversation(ctx, store.RenameConversationParams{ID: conversationID, UserID: user.ID, Title: &title})
+	}
+	if err == nil && req.Pinned != nil {
+		c, err = q.SetConversationPinned(ctx, store.SetConversationPinnedParams{ID: conversationID, UserID: user.ID, Pinned: *req.Pinned})
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, logger, http.StatusNotFound, "conversation not found")
 			return
 		}
-		logger.Error("conversations: failed to rename", "conversation_id", conversationID, "error", err)
-		writeError(w, logger, http.StatusInternalServerError, "failed to rename conversation")
+		logger.Error("conversations: failed to update", "conversation_id", conversationID, "error", err)
+		writeError(w, logger, http.StatusInternalServerError, "failed to update conversation")
 		return
 	}
-	writeJSON(w, logger, http.StatusOK, conversationResponse{
-		ID:        c.ID,
-		Title:     c.Title,
-		CreatedAt: c.CreatedAt.Time.UTC(),
-		UpdatedAt: c.UpdatedAt.Time.UTC(),
-	})
+	writeJSON(w, logger, http.StatusOK, toConversationResponse(c))
 }
 
 // handleDeleteConversation deletes a conversation and everything under it.
