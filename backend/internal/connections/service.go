@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,6 +22,7 @@ import (
 	"cortex/internal/keys"
 	"cortex/internal/store"
 	"cortex/internal/tools/gmail"
+	"cortex/internal/tools/httpx"
 )
 
 // Source names, matching the user_connections.source CHECK constraint.
@@ -293,22 +296,53 @@ func (s *Service) SetUseDemo(ctx context.Context, userID uuid.UUID, useDemo bool
 }
 
 // RefuseInternalJiraHosts disables the loopback exemption; set when deployed
-// (API_PUBLIC_URL set) to stop SSRF into localhost or private networks.
-//
-// ponytail: checks the URL as written; a public name resolving to a private
-// address still passes. Add a dial-time check in httpx if it matters.
+// (API_PUBLIC_URL set) to stop SSRF into localhost or private networks. The
+// URL check below catches names and literals; UserSiteHTTPClient catches a
+// public name that resolves to an internal address.
 var RefuseInternalJiraHosts bool
 
-// internalHost reports whether host is localhost or a loopback, private,
-// link-local or unspecified IP literal (including IPv4-mapped IPv6).
+// errInternalAddress is returned when a dial lands on an internal address.
+var errInternalAddress = errors.New("refusing to connect to an internal network address")
+
+// internalHost reports whether host is localhost or an internal IP literal.
 func internalHost(host string) bool {
 	h := strings.TrimSuffix(strings.ToLower(host), ".")
 	if h == "localhost" || strings.HasSuffix(h, ".localhost") {
 		return true
 	}
 	ip := net.ParseIP(h)
-	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() || ip.IsUnspecified())
+	return ip != nil && internalIP(ip)
+}
+
+// internalIP reports loopback, private, link-local or unspecified addresses
+// (including IPv4-mapped IPv6).
+func internalIP(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsUnspecified()
+}
+
+// UserSiteHTTPClient is the client for requests to a user-supplied site.
+// Deployed, its dialer checks the address DNS actually returned, on every
+// connection and redirect, so neither a public name pointing inside nor DNS
+// rebinding reaches an internal host. Locally it is nil: httpx's default.
+func UserSiteHTTPClient() *http.Client {
+	if !RefuseInternalJiraHosts {
+		return nil
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: refuseInternalDial}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil // a proxy would dial on our behalf, unchecked
+	transport.DialContext = dialer.DialContext
+	return &http.Client{Timeout: httpx.DefaultTimeout, Transport: transport}
+}
+
+// refuseInternalDial runs after DNS resolution with the IP about to be dialled.
+func refuseInternalDial(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if ip := net.ParseIP(host); err != nil || ip == nil || internalIP(ip) {
+		return errInternalAddress
+	}
+	return nil
 }
 
 // ValidateJiraBaseURL normalizes and vets a user-supplied Jira site URL, an

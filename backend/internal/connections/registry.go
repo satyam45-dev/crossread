@@ -246,6 +246,7 @@ func (b *RegistryBuilder) jiraClient(userID uuid.UUID, creds JiraCredentials) (*
 			APIToken: creds.APIToken,
 			// The user's own site: no project pin.
 			AllowUnscoped: true,
+			HTTPClient:    UserSiteHTTPClient(),
 			Logger:        b.cfg.Logger,
 		})
 		return client, nil, err

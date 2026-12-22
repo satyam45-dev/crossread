@@ -156,6 +156,7 @@ func (s *Server) handlePutJiraConnection(w http.ResponseWriter, r *http.Request)
 		Email:         req.Email,
 		APIToken:      req.APIToken,
 		AllowUnscoped: true, // validating the user's own credential against their own site
+		HTTPClient:    connections.UserSiteHTTPClient(),
 		Logger:        logger,
 	})
 	if err != nil {
