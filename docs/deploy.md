@@ -23,7 +23,9 @@ Neon.
    ```sql
    CREATE EXTENSION IF NOT EXISTS vector;
    ```
-4. Apply both migration sets **from your machine**, against Neon:
+4. Nothing else to run: the API applies both migration sets itself on every
+   start, before it listens — goose for the application schema (embedded from
+   `backend/db/migrations`) and then River's own. To run them by hand anyway:
    ```bash
    cd backend
    goose -dir db/migrations postgres "$NEON_URL" up
@@ -34,11 +36,14 @@ Two sets because goose owns the application schema and River owns its own — it
 DDL contains enums, `$$`-quoted function bodies and triggers that do not survive
 being vendored into goose migrations.
 
-Migrations are a local step, not something the container does at boot. A
-container that migrates on startup either crash-loops on a bad migration or
-races another instance, and neither is a thing you want to debug remotely. The
-cost is that you must remember to run this again after any schema change, before
-the deploy that needs it.
+Because migrations run at startup, a deploy can never serve new code against an
+old schema. A migration that fails stops the new instance before it passes its
+health check, so Render keeps the previous deploy serving and the deploy log
+shows the error. The previous instance keeps serving while the new one
+migrates, so a schema change must stay backward compatible within one deploy:
+add columns and tables freely, but rename or drop only in a later deploy, once
+no running code reads them. There is no cross-instance lock (Neon's pooled URL
+cannot hold one), which is fine while the API runs one instance.
 
 ---
 
