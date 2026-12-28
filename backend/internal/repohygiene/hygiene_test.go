@@ -81,7 +81,8 @@ func TestPublicRepoArtifactsExist(t *testing.T) {
 		mustContain []string
 	}{
 		{path: "LICENSE", mustContain: []string{"MIT License"}},
-		{path: "README.md", mustContain: []string{"```mermaid", "docs/screenshot.jpg"}},
+		{path: "README.md", mustContain: []string{"docs/architecture/architecture.svg", "docs/screenshot.jpg"}},
+		{path: filepath.Join("docs", "architecture", "architecture.svg"), mustContain: []string{"<svg"}},
 		{path: filepath.Join("docs", "demo.md"), mustContain: nil},
 	}
 
