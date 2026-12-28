@@ -46,16 +46,28 @@ export function parseCitations(
   return segments;
 }
 
+// A marker glued to a closing code fence stops it closing the block, so it gets
+// its own line.
+const fencedMarker = /^([ \t]*(?:`{3,}|~{3,}))[ \t]*((?:\[[1-9][0-9]*\])+)[ \t]*$/gm;
+
+// Fenced blocks and inline code, where a link would show as raw text.
+const code = /(^[ \t]*`{3,}[\s\S]*?^[ \t]*`{3,}[ \t]*$|^[ \t]*~{3,}[\s\S]*?^[ \t]*~{3,}[ \t]*$|`[^`\n]+`)/gm;
+
 // rewriteMarkersToLinks rewrites resolvable [n] markers to `[n](#cite-n)` links
-// for the renderer to swap for chips. Works on raw markdown, so markers inside
-// code spans are rewritten too.
+// for the renderer to swap for chips. Code is left alone.
 export function rewriteMarkersToLinks(
   markdown: string,
   trace: Trace | null,
 ): string {
-  return parseCitations(markdown, trace)
-    .map((s) =>
-      s.kind === "text" ? s.text : `[${s.marker}](#cite-${s.marker})`,
+  return markdown
+    .replace(fencedMarker, "$1\n\n$2")
+    .split(code)
+    .map((part, i) =>
+      i % 2 === 1 // the captured code
+        ? part
+        : parseCitations(part, trace)
+            .map((s) => (s.kind === "text" ? s.text : `[${s.marker}](#cite-${s.marker})`))
+            .join(""),
     )
     .join("");
 }

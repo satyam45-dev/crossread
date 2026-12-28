@@ -191,7 +191,7 @@ export default function LoginPage() {
 
         <section className={section} aria-labelledby="tools-h">
           <div className="mx-auto max-w-7xl">
-            <h2 id="tools-h" className={h2}><Words text="Ten tools to read, seven to act" /></h2>
+            <h2 id="tools-h" className={h2}><Words text="Ten tools to read, eight to act" /></h2>
             <p className="mt-4 max-w-xl text-muted-foreground" data-reveal>Reads run on their own. Writes wait for you.</p>
             <div className="mt-12 overflow-x-auto rounded-2xl border border-border bg-card" data-reveal style={delay(250)}>
               <table className="w-full min-w-[640px] text-left text-sm">

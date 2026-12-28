@@ -2,7 +2,7 @@
 // malformed or unbacked markers stay literal text.
 
 import { describe, expect, it } from "vitest";
-import { parseCitations, resolveMarker } from "./citations";
+import { parseCitations, resolveMarker, rewriteMarkersToLinks } from "./citations";
 import type { Trace, TraceCitation, TraceEvidence } from "./types";
 
 function makeEvidence(seq: number, overrides: Partial<TraceEvidence> = {}): TraceEvidence {
@@ -187,5 +187,19 @@ describe("resolveMarker", () => {
       snippet: "snippet 7",
       tool_call_id: null,
     });
+  });
+});
+
+describe("rewriteMarkersToLinks", () => {
+  const trace = makeTrace([makeEvidence(1)], [makeCitation(1, 1)]);
+
+  it("links markers in prose and leaves code alone", () => {
+    expect(rewriteMarkersToLinks("See [1] and `a[1]`.\n```\nx[1]\n```\nThen [1]", trace)).toBe(
+      "See [1](#cite-1) and `a[1]`.\n```\nx[1]\n```\nThen [1](#cite-1)",
+    );
+  });
+
+  it("moves a marker off the closing fence so the block closes", () => {
+    expect(rewriteMarkersToLinks("```\ntext\n```[1]\nMore", trace)).toBe("```\ntext\n```\n\n[1](#cite-1)\nMore");
   });
 });
