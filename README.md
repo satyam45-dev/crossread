@@ -36,40 +36,35 @@ There is no delete tool, and Notion writes never change existing content.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph Browser
-        UI["Next.js chat UI<br/>+ live trace panel"]
-    end
-    subgraph GoBinary["One Go binary"]
-        API["API server (Chi)"]
-        Q["River job queue"]
-        AG["Agent orchestrator<br/>(plan → tool call → observe, iterate)"]
-        TOOLS["Tools: Jira · Notion · Gmail<br/>+ knowledge base (pgvector)"]
-    end
-    subgraph Postgres["One Postgres"]
-        REL["relational data"]
-        VEC["vectors (pgvector)"]
-        JOBS["job queue"]
-    end
-    EXT["Jira Cloud · Notion · Gmail APIs"]
-    LLM["OpenAI"]
+![Crossread architecture: a Next.js website, one Go program with the API, job workers and agent loop, one PostgreSQL database, and the OpenAI, Jira, Notion and Gmail APIs](docs/architecture/architecture.svg)
 
-    UI -- "POST /api/chat" --> API
-    API -- "enqueue run" --> Q
-    Q --> AG
-    AG <--> TOOLS
-    TOOLS <--> EXT
-    AG <--> LLM
-    AG -- "run events" --> REL
-    API -- "SSE stream" --> UI
-    Q --- JOBS
-    TOOLS --- VEC
-```
+Three things run: the website on Vercel, one Go program on Render, and one PostgreSQL database on Neon.
 
-A chat message enqueues an agent run. A River worker runs the loop: the model picks the next tool, Crossread runs it and feeds the result back, and this repeats until the answer is supported or the agent honestly can't answer. Every tool result carries evidence metadata, so citations point at real Jira issues, Notion pages and Gmail messages.
+1. The browser sends a question. The API saves the message, the run and its job in one transaction and replies `202` with the run id.
+2. A River worker picks up the job and starts the agent loop.
+3. The model picks a tool, Crossread runs it and feeds the result back, until there is enough to answer.
+4. Every step is saved to `run_events` and streamed to the browser over SSE.
+5. A separate pass adds citations. Code drops any that point to a source the run never opened.
 
-A run is bounded: at most 12 steps, 15 seconds per tool call, and a context budget that compacts older results. Repeated tool calls are served from a cache.
+### The agent loop
+
+![Agent loop: shrink old results if needed, ask the model, run its tool calls, repeat up to 12 steps, check the first draft once, then add citations](docs/architecture/agent-loop.svg)
+
+There are 18 tools: 10 read and 8 propose a change. A run is bounded: at most 12 steps, 15 seconds per tool call with one retry, and a budget of about 80,000 tokens that compacts older results. Repeated tool calls are served from a cache. A failed tool call goes back to the model as text, so it can try another way. At the limit, the model answers with what it has.
+
+### Changes that need approval
+
+![Approval flow: the agent proposes, the run pauses, a person approves, a separate job performs the write, and the run resumes](docs/architecture/approval.svg)
+
+The agent loop only holds tools that return a proposal, never the code that performs a write. Approval is one conditional update that checks the owner, the status and the 24-hour limit together. A separate job then claims the action before calling the other service, so an approved change is sent at most once.
+
+### Knowledge base
+
+![Search by meaning: documents are split into chunks, embedded and stored in pgvector, then the closest chunks are found for a question](docs/architecture/rag.svg)
+
+The index covers the demo workspace only. It is a snapshot, so the agent uses it to find a document and reads current facts, such as a status or a due date, from the live tools.
+
+The `.excalidraw` files next to the images in [`docs/architecture`](docs/architecture) can be edited at excalidraw.com.
 
 ### Safety
 
