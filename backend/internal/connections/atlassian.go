@@ -106,7 +106,7 @@ func (o *AtlassianOAuth) post(ctx context.Context, body map[string]string) (*aut
 		return nil, err
 	}
 	var token auth.TokenResponse
-	if err := client.Do(ctx, httpx.Request{Method: http.MethodPost, Path: path, Body: body}, &token); err != nil {
+	if err := client.Do(ctx, httpx.Request{Method: http.MethodPost, Path: path, Body: body, Repeatable: true}, &token); err != nil {
 		return nil, err
 	}
 	if token.AccessToken == "" {

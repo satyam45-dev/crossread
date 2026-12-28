@@ -19,8 +19,9 @@ import (
 )
 
 // ExecuteWriteWorker performs one approved write. It is the only code that
-// causes upstream side effects. Exactly-once: the row moves 'approved' to
-// 'executing' (CAS) before the upstream call, so a River retry sends nothing.
+// causes upstream side effects. At most once: the row moves 'approved' to
+// 'executing' (CAS) before the upstream call, so a River retry sends nothing,
+// and httpx does not repeat a POST that may already have landed.
 type ExecuteWriteWorker struct {
 	river.WorkerDefaults[ExecuteWriteArgs]
 

@@ -1,11 +1,13 @@
 "use client";
 
 // One tool call in the trace panel: name, compact arguments, running/done
-// state, latency, evidence count.
+// state, latency, evidence count. Opens to the full input and result.
 
 import { Check, CircleAlert, Loader2 } from "lucide-react";
 
 import { SOURCE_DOT } from "@/components/chat/MessageInput";
+import { Chevron, Fields, SafeLink, TextBlock, withoutFence } from "@/components/trace/StepDetails";
+import type { EventEvidence } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface ToolCallView {
@@ -18,6 +20,9 @@ export interface ToolCallView {
   latencyMs?: number;
   evidenceCount?: number;
   cacheHit?: boolean;
+  observation?: string;
+  truncated?: boolean;
+  evidence?: EventEvidence[];
 }
 
 // compactArgs renders tool arguments on one capped line.
@@ -59,15 +64,17 @@ export function ToolCallCard({ call, step, last = false }: { call: ToolCallView;
       >
         {!call.done ? <Loader2 className="size-3 animate-spin" /> : failed ? <CircleAlert className="size-3" /> : (step ?? <Check className="size-3" />)}
       </span>
-      <div className="min-w-0 flex-1 rounded-xl border border-border bg-card px-3 py-2.5">
+      <details className="group min-w-0 flex-1 rounded-xl border border-border bg-card">
+        <summary className="cursor-pointer list-none rounded-xl px-3 py-2.5 transition-colors hover:bg-accent/40 [&::-webkit-details-marker]:hidden">
         <div className="flex items-center gap-2">
           <span className={cn("size-1.5 shrink-0 rounded-full", SOURCE_DOT[sourceOf(call.tool)])} aria-hidden="true" />
           <span className="truncate font-mono text-[12px]">{call.tool}</span>
           {call.done && call.latencyMs !== undefined && (
             <span className="nums ml-auto shrink-0 text-[11px] text-muted-foreground">{formatLatency(call.latencyMs)}</span>
           )}
+          <Chevron />
         </div>
-        <p className="mt-1 line-clamp-2 break-all font-mono text-[11px] leading-relaxed text-muted-foreground">{compactArgs(call.arguments)}</p>
+        <p className="mt-1 line-clamp-2 group-open:hidden break-all font-mono text-[11px] leading-relaxed text-muted-foreground">{compactArgs(call.arguments)}</p>
         {call.done && (call.evidenceCount !== undefined || call.cacheHit) && !failed && (
           <p className="mt-1.5 flex gap-3 text-[11px] text-muted-foreground">
             {call.evidenceCount !== undefined && (
@@ -79,7 +86,27 @@ export function ToolCallCard({ call, step, last = false }: { call: ToolCallView;
           </p>
         )}
         {failed && call.error && <p className="mt-1.5 text-[11px] text-destructive">{call.error}</p>}
-      </div>
+        </summary>
+        <div className="space-y-3 border-t border-border px-3 py-3">
+          <Fields label="Input" value={call.arguments} />
+          {call.observation && (
+            <TextBlock label={call.truncated ? "Returned (shortened)" : "Returned"} text={withoutFence(call.observation)} />
+          )}
+          {!!call.evidence?.length && (
+            <div>
+              <p className="text-[11px] font-medium text-foreground">Sources</p>
+              <ul className="mt-1 space-y-1 text-[11px] text-muted-foreground">
+                {call.evidence.map((e, i) => (
+                  <li key={i} className="break-words">
+                    <SafeLink href={e.url}>{e.title || e.external_id}</SafeLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!call.done && <p className="text-[11px] text-muted-foreground">Still running</p>}
+        </div>
+      </details>
     </div>
   );
 }

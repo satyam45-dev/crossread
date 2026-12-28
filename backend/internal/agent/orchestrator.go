@@ -515,9 +515,9 @@ func (o *Orchestrator) begin(ctx context.Context, runID, ownerID uuid.UUID, regi
 			recorded = append(recorded, eventMessage{Role: m.Role, Content: m.Content})
 		}
 
-		// canWrite comes from the registry so the prompt matches the tools sent.
+		// What can be changed comes from the registry so the prompt matches the tools sent.
 		state.system = buildSystemPrompt(o.now().UTC().Format("2006-01-02"),
-			state.registry.Names(), state.sources, len(state.registry.WriteNames()) > 0)
+			state.registry.Names(), state.sources, writableSources(state.registry.WriteNames()))
 
 		return appendEvent(ctx, q, runID, EventRunStarted, runStartedPayload{
 			ConversationID: run.ConversationID,

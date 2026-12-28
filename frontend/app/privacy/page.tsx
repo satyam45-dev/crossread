@@ -30,7 +30,7 @@ export default function PrivacyPage() {
   return (
     <DocPage
       title="Privacy Policy"
-      updated="December 11, 2026"
+      updated="December 27, 2026"
       toc={toc}
       intro={
         <>
@@ -69,8 +69,8 @@ export default function PrivacyPage() {
         <H3>Your conversations</H3>
         <List>
           <li>Your <strong>questions and Crossread&rsquo;s answers</strong>, grouped into conversations.</li>
-          <li>For each answer, a <strong>trace</strong>: which tools were called and with what search terms, a short summary of what each returned, and the <strong>sources cited</strong> (title, link and a short excerpt). This is what powers citations and the trace view.</li>
-          <li>Token counts and timings for each model call. Not the prompts themselves.</li>
+          <li>For each answer, a <strong>trace</strong>: which tools were called and with what search terms, the <strong>text each tool returned to the assistant</strong> (which can include parts of your issues, pages and emails), and the <strong>sources cited</strong> (title, link and a short excerpt). This is what powers citations and the trace view, and lets a run continue after you approve a change.</li>
+          <li>For each run, the <strong>instructions and earlier messages</strong> given to the model, what it replied, and token counts and timings.</li>
           <li>Changes Crossread <strong>proposed</strong> (a new issue, a comment, an email), and whether you approved or declined them.</li>
         </List>
 

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -226,8 +227,10 @@ var sourceGuides = map[string]string{
 
 // buildSystemPrompt renders the system prompt for a run, appending the current
 // date (most questions are relative to it) and the tool inventory. User mode
-// names exactly the systems this run can see.
-func buildSystemPrompt(today string, toolNames []string, src Sources, canWrite bool) string {
+// names exactly the systems this run can see. writable is the sources it has
+// write tools for.
+func buildSystemPrompt(today string, toolNames []string, src Sources, writable []string) string {
+	canWrite := len(writable) > 0
 	var b strings.Builder
 	if src.Mode == ModeUser || src.Chosen {
 		b.WriteString(promptHead)
@@ -256,7 +259,7 @@ func buildSystemPrompt(today string, toolNames []string, src Sources, canWrite b
 			b.WriteString(singleSourceGuide)
 		}
 		b.WriteString(promptRules)
-		b.WriteString(writeOrReadOnlyRule(canWrite))
+		b.WriteString(changesRule(src.Connected, writable))
 		b.WriteString(promptTail)
 		b.WriteString(plainLanguageRule)
 	} else if canWrite {
@@ -274,20 +277,42 @@ func buildSystemPrompt(today string, toolNames []string, src Sources, canWrite b
 	return b.String()
 }
 
-// changesOffRule stops a run answering a different question when asked for a
-// change it has no tool for. User mode only.
-const changesOffRule = `- If the person asks for a change none of your tools can make (commenting on or updating an issue,
-  sending or drafting an email, editing a page), do not answer a different question instead. Say
-  plainly that changes are switched off for that source, and that they can turn them on with
-  "Allow changes" on the Connections page.
-`
-
-// writeOrReadOnlyRule picks the constraint that matches the run's tool list.
-func writeOrReadOnlyRule(canWrite bool) string {
-	if canWrite {
-		return writeRule + changesOffRule
+// changesRule picks the constraint that matches the run's tool list and names
+// which sources can and cannot be changed. Naming them matters: a general "if
+// changes are off, say so" made the model claim they were off when they were on.
+func changesRule(connected, writable []string) string {
+	rule := readOnlyRule
+	if len(writable) > 0 {
+		rule = writeRule + fmt.Sprintf(`- Changes are switched ON for %s. When the person asks for a change there, call the tool for it;
+  if they ask for several, propose each one.
+`, formatSourceList(writable))
 	}
-	return readOnlyRule + changesOffRule
+	var off []string
+	for _, source := range connected {
+		if !slices.Contains(writable, source) {
+			off = append(off, source)
+		}
+	}
+	if len(off) > 0 {
+		rule += fmt.Sprintf(`- Changes are switched OFF for %s. If the person asks for a change there, do not answer a different
+  question instead: say plainly that changes are switched off for it, and that they can turn them on
+  with "Allow changes" on the Connections page.
+`, formatSourceList(off))
+	}
+	return rule
+}
+
+// writableSources is the sources the run's write tools belong to. Tool names
+// start with their source.
+func writableSources(writeTools []string) []string {
+	var writable []string
+	for _, name := range writeTools {
+		source, _, _ := strings.Cut(name, "_")
+		if !slices.Contains(writable, source) {
+			writable = append(writable, source)
+		}
+	}
+	return writable
 }
 
 // formatSourceList renders connected source names for the user-mode item 4

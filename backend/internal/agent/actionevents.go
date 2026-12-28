@@ -51,7 +51,7 @@ func RecordActionExecuted(
 	})
 }
 
-// RecordActionFailed appends the event for an approved write that did not happen.
+// RecordActionFailed appends the event for an approved write that failed.
 func RecordActionFailed(
 	ctx context.Context,
 	q store.Querier,

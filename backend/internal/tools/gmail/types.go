@@ -3,6 +3,7 @@ package gmail
 import (
 	"fmt"
 	"net/mail"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -131,6 +132,15 @@ func normalizeMessageID(id string) (string, error) {
 // webURL is the human-facing URL for a message, used in citations.
 func webURL(messageID string) string {
 	return "https://mail.google.com/mail/u/0/#all/" + messageID
+}
+
+// mailboxURL opens a Gmail view in the given account, which matters to someone
+// signed in to several: /u/0/ is whichever they signed in to first.
+func mailboxURL(account, view string) string {
+	if account == "" {
+		return "https://mail.google.com/mail/u/0/#" + view
+	}
+	return "https://mail.google.com/mail/?authuser=" + url.QueryEscape(account) + "#" + view
 }
 
 // snippet shortens text for an EvidenceItem.

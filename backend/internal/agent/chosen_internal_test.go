@@ -92,7 +92,7 @@ func TestRestrictSources(t *testing.T) {
 }
 
 func TestRestrictedPromptNamesOnlyTheChosenSources(t *testing.T) {
-	p := buildSystemPrompt("2026-12-10", []string{"jira_search_issues"}, Sources{Mode: ModeDemo, Connected: []string{"jira"}, Chosen: true}, false)
+	p := buildSystemPrompt("2026-12-10", []string{"jira_search_issues"}, Sources{Mode: ModeDemo, Connected: []string{"jira"}, Chosen: true}, nil)
 	if !strings.Contains(p, "JIRA — the system the user chose for this question") {
 		t.Errorf("prompt does not name the chosen source:\n%s", p)
 	}

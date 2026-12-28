@@ -7,7 +7,7 @@ import (
 )
 
 // The approval-gate jobs:
-//   - ExecuteWriteArgs performs one approved write exactly once (job row plus
+//   - ExecuteWriteArgs performs one approved write at most once (job row plus
 //     compare-and-set on the action status).
 //   - ResumeRunArgs continues a paused run; separate from AgentRunArgs so
 //     River's retry accounting stays unambiguous.

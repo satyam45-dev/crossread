@@ -439,3 +439,36 @@ func TestEveryJiraWriteToolHasAnExecutor(t *testing.T) {
 		}
 	}
 }
+
+// The field fallback may only continue past a 400: any other failure could mean
+// the issue exists, and another attempt would duplicate it.
+func TestCreateIssueStopsFallingBackAfterAnUnknownOutcome(t *testing.T) {
+	f := newFakeJira(t, map[string]*route{
+		pathIssueCreate: sequenceRoute(
+			response{status: http.StatusBadRequest, body: `{"errors":{"duedate":"not on screen"}}`},
+			response{status: http.StatusBadGateway, body: `{}`},
+		),
+	})
+	w := writerFor(t, f.client(), "jira.create_issue")
+	_, err := w.Execute(context.Background(), json.RawMessage(
+		`{"project_key":"ATLAS","issue_type":"Task","summary":"x","due_date":"2026-06-01"}`))
+	if err == nil || !strings.Contains(err.Error(), "may still have gone through") {
+		t.Errorf("err = %v, want one saying the outcome is unknown", err)
+	}
+	if got := len(f.requestsTo(pathIssueCreate)); got != 2 {
+		t.Errorf("create requests = %d, want 2", got)
+	}
+}
+
+func TestCommentOutcomeLinksToTheComment(t *testing.T) {
+	const path = "/rest/api/3/issue/ATLAS-1/comment"
+	f := newFakeJira(t, map[string]*route{path: bodyRoute(http.StatusCreated, `{"id":"10042"}`)})
+	outcome, err := writerFor(t, f.client(), "jira.add_comment").Execute(context.Background(),
+		json.RawMessage(`{"key":"ATLAS-1","body":"hello"}`))
+	if err != nil {
+		t.Fatalf("execute jira.add_comment: %v", err)
+	}
+	if got, _ := outcome.Detail["url"].(string); !strings.HasSuffix(got, "/browse/ATLAS-1?focusedCommentId=10042") {
+		t.Errorf("url = %q, want it to open at the comment", got)
+	}
+}

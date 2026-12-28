@@ -172,6 +172,7 @@ func PostTokenForm(ctx context.Context, client *httpx.Client, path string, form 
 		Path:        path,
 		RawBody:     []byte(form.Encode()),
 		ContentType: "application/x-www-form-urlencoded",
+		Repeatable:  true,
 	}, &response)
 	if err != nil {
 		return nil, err

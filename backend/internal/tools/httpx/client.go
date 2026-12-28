@@ -194,6 +194,9 @@ type Request struct {
 	ContentType string
 	// Header carries per-request headers, merged over the client's.
 	Header http.Header
+	// Repeatable marks a POST or PATCH that is safe to send twice (a search, a
+	// token exchange), so it is retried like a GET.
+	Repeatable bool
 }
 
 // StatusError is the fallback error when a Config supplies no ParseError.
@@ -215,6 +218,10 @@ func (e *StatusError) Error() string {
 
 // Do issues a request, retrying throttled and server-side failures, and decodes
 // a JSON response into out. A nil out drains and discards the body.
+//
+// A POST or PATCH that is not Repeatable is retried only on a 429, which means
+// it was refused. After a lost response or a 5xx it may already have taken
+// effect, and a second attempt could send the same email twice.
 func (c *Client) Do(ctx context.Context, req Request, out any) error {
 	method := req.Method
 	if method == "" {
@@ -267,6 +274,9 @@ func (c *Client) Do(ctx context.Context, req Request, out any) error {
 		if !result.retryable {
 			return result.err
 		}
+		if !result.refused && !req.Repeatable && (method == http.MethodPost || method == http.MethodPatch) {
+			return fmt.Errorf("%w (it may still have gone through, so it was not retried)", result.err)
+		}
 		// Never retry a cancelled context.
 		if ctx.Err() != nil {
 			return result.err
@@ -293,8 +303,10 @@ func (c *Client) Put(ctx context.Context, path string, body, out any) error {
 
 // attemptResult is the outcome of a single round trip.
 type attemptResult struct {
-	err        error
-	retryable  bool
+	err       error
+	retryable bool
+	// refused means the server turned the request away without acting on it.
+	refused    bool
 	retryAfter time.Duration
 }
 
@@ -361,6 +373,7 @@ func (c *Client) attempt(
 	return attemptResult{
 		err:        c.buildError(resp.StatusCode, raw),
 		retryable:  isRetryable(resp.StatusCode),
+		refused:    resp.StatusCode == http.StatusTooManyRequests,
 		retryAfter: RetryAfter(resp.Header.Get("Retry-After")),
 	}
 }

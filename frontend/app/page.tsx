@@ -348,6 +348,8 @@ export default function Home() {
           onNeedTrace={loadTrace}
           hasConversation={hasConversation}
           examples={connections?.mode === "demo" ? DEMO_QUESTIONS : []}
+          connections={connections}
+          onConnections={setConnections}
           setup={<SetupPanel needsKey={needsKey} connections={connections} />}
           onAsk={needsKey || needsSources || sending ? undefined : (q) => void send(q)}
         />

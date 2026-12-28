@@ -274,7 +274,7 @@ func (s *seeder) seedIssue(ctx context.Context, f issueFixture) error {
 	for _, comment := range f.Comments {
 		// One API account posts everything, so the author is named in the body.
 		body := fmt.Sprintf("%s: %s", comment.Author, comment.Body)
-		if err := s.client.AddComment(ctx, key, body); err != nil {
+		if _, err := s.client.AddComment(ctx, key, body); err != nil {
 			return fmt.Errorf("comment on %s: %w", key, err)
 		}
 	}

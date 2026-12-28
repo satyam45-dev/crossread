@@ -23,7 +23,7 @@ func TestDemoSystemPromptIsByteIdenticalToThePreSplitPrompt(t *testing.T) {
 
 	// canWrite false: the demo registry holds read tools only.
 	got := buildSystemPrompt("2026-08-21", []string{"jira_search_issues", "notion_search"},
-		Sources{Mode: ModeDemo}, false)
+		Sources{Mode: ModeDemo}, nil)
 	want := string(golden) + "\n\nToday's date is 2026-08-21." +
 		"\nTools available: jira_search_issues, notion_search."
 	if got != want {
@@ -102,7 +102,7 @@ func TestBuildSystemPromptUserModeCarriesOnlyConnectedSources(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := buildSystemPrompt("2026-08-21", nil, Sources{Mode: ModeUser, Connected: tt.connected}, false)
+			got := buildSystemPrompt("2026-08-21", nil, Sources{Mode: ModeUser, Connected: tt.connected}, nil)
 			for _, part := range tt.wantParts {
 				if !strings.Contains(got, part) {
 					t.Errorf("user-mode prompt lacks %q", part)
@@ -122,7 +122,7 @@ func TestBuildSystemPromptUserModeCarriesOnlyConnectedSources(t *testing.T) {
 
 // A user run tells the model to translate plain-word questions into each tool's query language.
 func TestUserPromptMakesTranslatingPlainLanguageTheModelsJob(t *testing.T) {
-	got := buildSystemPrompt("2026-12-11", nil, Sources{Mode: ModeUser, Connected: []string{"gmail"}}, false)
+	got := buildSystemPrompt("2026-12-11", nil, Sources{Mode: ModeUser, Connected: []string{"gmail"}}, nil)
 	for _, want := range []string{"PLAIN LANGUAGE", "is your job,\nnever theirs", "Never ask them for keywords"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("user prompt lacks %q", want)
@@ -131,7 +131,7 @@ func TestUserPromptMakesTranslatingPlainLanguageTheModelsJob(t *testing.T) {
 	if strings.Index(got, "PLAIN LANGUAGE") > strings.Index(got, "Today's date is") {
 		t.Error("the section must come before the date line it refers to")
 	}
-	if demo := buildSystemPrompt("2026-12-11", nil, Sources{Mode: ModeDemo}, false); strings.Contains(demo, "PLAIN LANGUAGE") {
+	if demo := buildSystemPrompt("2026-12-11", nil, Sources{Mode: ModeDemo}, nil); strings.Contains(demo, "PLAIN LANGUAGE") {
 		t.Error("the pinned demo prompt changed")
 	}
 }

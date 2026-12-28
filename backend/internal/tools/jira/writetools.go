@@ -398,14 +398,19 @@ func (w *addCommentWriter) Execute(ctx context.Context, payload json.RawMessage)
 	if err := json.Unmarshal(payload, &in); err != nil {
 		return tools.WriteOutcome{}, fmt.Errorf("jira: decode approved payload: %w", err)
 	}
-	if err := w.client.AddComment(ctx, in.Key, in.Body); err != nil {
+	id, err := w.client.AddComment(ctx, in.Key, in.Body)
+	if err != nil {
 		return tools.WriteOutcome{}, fmt.Errorf("jira: commenting on %s: %w", in.Key, err)
+	}
+	link := w.client.BrowseURL(in.Key)
+	if id != "" {
+		link += "?focusedCommentId=" + url.QueryEscape(id) // opens at the comment
 	}
 	return tools.WriteOutcome{
 		Summary: fmt.Sprintf("the comment was posted on %s", in.Key),
 		Detail: map[string]any{
 			"issue_key": in.Key,
-			"url":       w.client.BrowseURL(in.Key),
+			"url":       link,
 		},
 	}, nil
 }

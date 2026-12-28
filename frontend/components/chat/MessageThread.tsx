@@ -3,16 +3,19 @@
 // The message thread. Traces for assistant messages are fetched lazily so
 // citation markers resolve; messages without a run render markers as text.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ArrowUpRight, ListTree } from "lucide-react";
 
+import { ActionLinks } from "@/components/chat/ActionLinks";
+import { AllowChanges } from "@/components/chat/AllowChanges";
 import { AnswerMarkdown } from "@/components/chat/AnswerMarkdown";
 import { CrossreadMark } from "@/components/nav/Header";
 import RotatingWord from "@/components/RotatingWord";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Message, Trace } from "@/lib/types";
+import { listActions } from "@/lib/api";
+import type { AgentAction, ConnectionsInfo, Message, Trace } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -32,6 +35,8 @@ interface Props {
   examples?: string[];
   // Shown under the empty screen's heading: setup steps and tool status.
   setup?: React.ReactNode;
+  connections: ConnectionsInfo | null | undefined;
+  onConnections: (info: ConnectionsInfo) => void;
 }
 
 export function MessageThread({
@@ -47,6 +52,8 @@ export function MessageThread({
   onAsk,
   examples = [],
   setup,
+  connections,
+  onConnections,
 }: Props) {
   // Fetch traces for answers whose chips cannot resolve yet.
   useEffect(() => {
@@ -57,11 +64,18 @@ export function MessageThread({
     }
   }, [messages, traces, onNeedTrace]);
 
+  // Links to what approved actions did. The newest 200 are enough for any recent
+  // chat; the Actions page has the rest. Without them the answer still reads fine.
+  const [actions, setActions] = useState<AgentAction[]>([]);
+  useEffect(() => {
+    if (messages?.some((m) => m.agent_run_id)) listActions(200).then(setActions, () => {});
+  }, [messages]);
+
   // Keep the newest message in view as the conversation grows.
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, investigating, liveAnswer, runError]);
+  }, [messages, investigating, liveAnswer, runError, actions]);
 
   if (!hasConversation) {
     return (
@@ -112,7 +126,7 @@ export function MessageThread({
             <Skeleton className="h-28 w-full rounded-2xl" />
           </>
         ) : (
-          messages.map((m) =>
+          messages.map((m, i) =>
             m.role === "user" ? (
               <div
                 key={m.id}
@@ -132,6 +146,15 @@ export function MessageThread({
                     markdown={m.content}
                     trace={m.agent_run_id ? (traces[m.agent_run_id] ?? null) : null}
                   />
+                  <ActionLinks actions={actions.filter((a) => a.agent_run_id === m.agent_run_id)} />
+                  {i === messages.length - 1 && !investigating && (
+                    <AllowChanges
+                      answer={m.content}
+                      connections={connections}
+                      onChange={onConnections}
+                      onAskAgain={onAsk && messages[i - 1]?.role === "user" ? () => onAsk(messages[i - 1].content) : undefined}
+                    />
+                  )}
                 </div>
               </article>
             ),

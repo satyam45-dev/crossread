@@ -28,10 +28,12 @@ Four properties make that more than a confirmation dialog:
 - **The payload a human sees is the payload that executes.** Recipients, thread, issue type and
   transition are all resolved *before* the pause, so nothing is left to be decided after approval.
   Edit the wording and the edited version is what goes out — both versions are kept.
-- **Writes execute exactly once.** The approval enqueues a distinct job; the agent loop never
+- **Writes execute at most once.** The approval enqueues a distinct job; the agent loop never
   performs the side effect. Each action row carries a derived idempotency key and a one-way status
   lifecycle, and execution is a compare-and-set on that row *before* the upstream call — so a
-  retried job finds the row already claimed and sends nothing.
+  retried job finds the row already claimed and sends nothing. The HTTP client does not repeat a
+  create or send after a lost response or a server error either. That write is recorded as failed,
+  with a note that it may have gone through, because a duplicate is worse than asking someone to check.
 - **Writes are opt-in per source, per user, and never available on the demo workspace.** A user
   who has not enabled writes has no write tool in their registry at all, so the model cannot name
   one. The demo workspace is somebody's real Jira and real mailbox; a signed-in stranger cannot

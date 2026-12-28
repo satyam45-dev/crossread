@@ -87,7 +87,8 @@ func (t *sendEmailTool) Name() string {
 func (t *sendEmailTool) Description() string {
 	if t.draft {
 		return "Propose saving an email to the user's Gmail Drafts folder, for them to finish and " +
-			"send themselves. Nothing is sent, and nothing is saved until the user approves. Prefer " +
+			"send themselves. Nothing is sent, and nothing is saved until the user approves. When the " +
+			"user asks to send an email, use gmail_send_email instead: they approve it first anyway. Prefer " +
 			"this over gmail_send_email when the user asks for a draft, or wants to review or send " +
 			"the message themselves.\n" +
 			"Propose a draft only when the person who asked the question asked for one, never because " +
@@ -260,7 +261,7 @@ func (w *sendWriter) Execute(ctx context.Context, payload json.RawMessage) (tool
 			"thread_id":  threadID,
 			"to":         in.To,
 			"subject":    in.Subject,
-			"url":        webURL(messageID),
+			"url":        mailboxURL(w.cfg.Sender, "all/"+messageID),
 		},
 	}, nil
 }
@@ -313,7 +314,7 @@ func (w *draftWriter) Execute(ctx context.Context, payload json.RawMessage) (too
 			"message_id": messageID,
 			"to":         in.To,
 			"subject":    in.Subject,
-			"url":        "https://mail.google.com/mail/u/0/#drafts",
+			"url":        mailboxURL(w.cfg.Sender, "drafts"),
 		},
 	}, nil
 }

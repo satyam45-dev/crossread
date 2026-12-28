@@ -68,7 +68,7 @@ func (o *NotionOAuth) Exchange(ctx context.Context, code, redirectURI string) (*
 		return nil, err
 	}
 	var grant NotionGrant
-	err = client.Do(ctx, httpx.Request{Method: http.MethodPost, Path: path, Body: map[string]string{
+	err = client.Do(ctx, httpx.Request{Method: http.MethodPost, Path: path, Repeatable: true, Body: map[string]string{
 		"grant_type":   "authorization_code",
 		"code":         code,
 		"redirect_uri": redirectURI,

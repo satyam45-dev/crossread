@@ -246,24 +246,33 @@ func (c *Client) CreateIssue(ctx context.Context, spec IssueSpec) (string, error
 				"the intended owner and the original deadline will NOT be recorded on this issue",
 				"project", spec.ProjectKey, "summary", spec.Summary)
 		}
-		if err := c.post(ctx, "/rest/api/3/issue", build(stage), &created); err == nil {
+		err := c.post(ctx, "/rest/api/3/issue", build(stage), &created)
+		if err == nil {
 			return created.Key, nil
+		}
+		// Only a 400 proves nothing was created; anything else could duplicate it.
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 {
+			return "", fmt.Errorf("create issue in %s: %w", spec.ProjectKey, err)
 		}
 	}
 	return "", fmt.Errorf("create issue in %s: %w", spec.ProjectKey, firstErr)
 }
 
-// AddComment posts a comment. text is converted to ADF, which REST v3 requires.
-func (c *Client) AddComment(ctx context.Context, issueKey, text string) error {
+// AddComment posts a comment and returns its id. text is converted to ADF, which
+// REST v3 requires.
+func (c *Client) AddComment(ctx context.Context, issueKey, text string) (string, error) {
 	key, err := normalizeIssueKey(issueKey)
 	if err != nil {
-		return err
+		return "", err
+	}
+	var created struct {
+		ID string `json:"id"`
 	}
 	body := map[string]any{"body": TextToADF(text)}
-	if err := c.post(ctx, "/rest/api/3/issue/"+url.PathEscape(key)+"/comment", body, nil); err != nil {
-		return fmt.Errorf("add comment to %s: %w", key, err)
+	if err := c.post(ctx, "/rest/api/3/issue/"+url.PathEscape(key)+"/comment", body, &created); err != nil {
+		return "", fmt.Errorf("add comment to %s: %w", key, err)
 	}
-	return nil
+	return created.ID, nil
 }
 
 // SetDueDate sets or changes an issue's due date. Each call writes a changelog

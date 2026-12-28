@@ -214,7 +214,8 @@ func decisionSentence(row store.AgentAction) string {
 			detail = untrustedInline(*row.Error)
 		}
 		return fmt.Sprintf("APPROVED BUT FAILED — %s was approved, but the attempt failed: %s. "+
-			"It did not happen.", summary, detail)
+			"Do not say it was done. Unless the error rules it out, part or all of it may have taken "+
+			"effect, so tell the person to check before trying again.", summary, detail)
 
 	case actions.StatusExpired:
 		return fmt.Sprintf("EXPIRED — %s was never decided within the time limit, so it was not "+

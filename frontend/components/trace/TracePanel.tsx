@@ -22,6 +22,7 @@ import {
   type ToolCallView,
   formatLatency,
 } from "@/components/trace/ToolCallCard";
+import { Chevron, Fields, TextBlock } from "@/components/trace/StepDetails";
 import type {
   ActionDecidedPayload,
   ActionExecutedPayload,
@@ -53,7 +54,7 @@ type FeedItem =
   | { kind: "llm_call"; seq: number; payload: LLMCallPayload }
   | { kind: "citations"; seq: number; payload: CitationsPayload }
   // Approval rows: a human decision is part of how the answer was reached.
-  | { kind: "note"; seq: number; icon: NoteIcon; text: string; tone: NoteTone };
+  | { kind: "note"; seq: number; icon: NoteIcon; text: string; tone: NoteTone; detail?: unknown };
 
 type NoteIcon = "proposed" | "paused" | "decided" | "executed" | "failed" | "resumed";
 type NoteTone = "muted" | "warn" | "good" | "bad";
@@ -134,6 +135,9 @@ function deriveView(events: RunEvent[]): PanelView {
           latencyMs: p.latency_ms,
           evidenceCount: p.evidence_count,
           cacheHit: p.cache_hit,
+          observation: p.observation,
+          truncated: p.truncated,
+          evidence: p.evidence,
         };
         if (at !== undefined) {
           items[at] = { kind: "tool_call", seq: (items[at] as FeedItem).seq, call: done };
@@ -157,6 +161,7 @@ function deriveView(events: RunEvent[]): PanelView {
           icon: "proposed",
           text: `proposed: ${p.summary}`,
           tone: "warn",
+          detail: p.payload,
         });
         break;
       }
@@ -202,6 +207,7 @@ function deriveView(events: RunEvent[]): PanelView {
           icon: "executed",
           text: p.summary || `${p.action} carried out`,
           tone: "good",
+          detail: p.result,
         });
         break;
       }
@@ -317,7 +323,8 @@ export function TracePanel({ runId, stream, trace }: Props) {
             ) : item.kind === "note" ? (
               <NoteRow key={item.seq} item={item} />
             ) : item.kind === "llm_call" ? (
-              <div key={item.seq} className="flex items-center gap-2 py-1.5 pl-9 text-[11px] text-muted-foreground">
+              <details key={item.seq} className="group pl-9 text-[11px] text-muted-foreground">
+                <summary className="flex cursor-pointer list-none items-center gap-2 py-1.5 transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
                 <Brain className="size-3.5 shrink-0" />
                 <span className="truncate">{item.payload.purpose}</span>
                 <span className="truncate text-muted-foreground/70">{item.payload.model}</span>
@@ -325,7 +332,21 @@ export function TracePanel({ runId, stream, trace }: Props) {
                   {formatTokens(item.payload.input_tokens + item.payload.output_tokens)} tokens
                 </span>
                 <span className="nums w-10 shrink-0 text-right">{formatLatency(item.payload.latency_ms)}</span>
-              </div>
+                <Chevron />
+                </summary>
+                <div className="mb-2 space-y-3 rounded-xl border border-border bg-card p-3">
+                  <Fields
+                    label="Model call"
+                    value={{
+                      messages_sent: item.payload.message_count,
+                      tokens_in: item.payload.input_tokens,
+                      tokens_out: item.payload.output_tokens,
+                      tools_called: item.payload.tool_calls?.map((c) => c.name).join(", "),
+                    }}
+                  />
+                  <TextBlock label="What it wrote" text={item.payload.text ?? ""} />
+                </div>
+              </details>
             ) : (
               <div key={item.seq} className="flex items-center gap-2 py-1.5 pl-9 text-[11px] text-muted-foreground">
                 <Quote className="size-3.5 shrink-0" />
@@ -406,11 +427,23 @@ function NoteRow({
           ? "text-destructive"
           : "text-muted-foreground";
 
-  return (
-    <div className={`flex items-start gap-2 py-1.5 pl-9 text-xs ${tone}`}>
+  const row = (
+    <>
       <Icon className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0 break-words">{item.text}</span>
-    </div>
+      <span className="min-w-0 flex-1 break-words">{item.text}</span>
+    </>
+  );
+  if (!item.detail) return <div className={`flex items-start gap-2 py-1.5 pl-9 text-xs ${tone}`}>{row}</div>;
+  return (
+    <details className="group pl-9">
+      <summary className={`flex cursor-pointer list-none items-start gap-2 py-1.5 text-xs hover:underline [&::-webkit-details-marker]:hidden ${tone}`}>
+        {row}
+        <Chevron />
+      </summary>
+      <div className="mb-2 rounded-xl border border-border bg-card p-3">
+        <Fields label={item.icon === "proposed" ? "What was proposed" : "Result"} value={item.detail} />
+      </div>
+    </details>
   );
 }
 

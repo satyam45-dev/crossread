@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"cortex/internal/tools"
+	"cortex/internal/tools/httpx"
 )
 
 // The two read-only Notion tools: search and page retrieval.
@@ -156,7 +158,9 @@ func (c *Client) searchPages(ctx context.Context, query string, limit int) ([]pa
 		}
 
 		var resp searchResponse
-		if err := c.post(ctx, "/v1/search", body, &resp); err != nil {
+		if err := c.http.Do(ctx, httpx.Request{
+			Method: http.MethodPost, Path: "/v1/search", Body: body, Repeatable: true,
+		}, &resp); err != nil {
 			return nil, err
 		}
 		for _, p := range resp.Results {

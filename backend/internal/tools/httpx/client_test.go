@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -193,6 +194,57 @@ func TestDoRetriesServerSideFailures(t *testing.T) {
 	}
 	if got := server.requestCount(); got != 3 {
 		t.Errorf("requests = %d, want 3 (5xx failures are retried)", got)
+	}
+}
+
+// A write whose response was lost or was a 5xx may have landed, so repeating it
+// could send an approved email twice.
+func TestDoDoesNotRepeatAWriteThatMayHaveLanded(t *testing.T) {
+	ok := scriptedResponse{status: http.StatusOK, body: `{}`}
+	failed := scriptedResponse{status: http.StatusBadGateway, body: `oops`}
+	tests := []struct {
+		name         string
+		req          httpx.Request
+		first        scriptedResponse
+		wantRequests int
+	}{
+		{"POST after a 502", httpx.Request{Method: http.MethodPost}, failed, 1},
+		{"PATCH after a 502", httpx.Request{Method: http.MethodPatch}, failed, 1},
+		{"POST after a 429 was refused, so it is retried", httpx.Request{Method: http.MethodPost},
+			scriptedResponse{status: http.StatusTooManyRequests}, 2},
+		{"repeatable POST", httpx.Request{Method: http.MethodPost, Repeatable: true}, failed, 2},
+		{"PUT", httpx.Request{Method: http.MethodPut}, failed, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := newRecordingServer(t, tt.first, ok)
+			client := newClient(t, server.URL, 4, time.Millisecond)
+			tt.req.Path = "/send"
+			err := client.Do(context.Background(), tt.req, nil)
+			if got := server.requestCount(); got != tt.wantRequests {
+				t.Errorf("requests = %d, want %d", got, tt.wantRequests)
+			}
+			if wantErr := tt.wantRequests == 1; (err != nil) != wantErr {
+				t.Errorf("err = %v, want error: %v", err, wantErr)
+			}
+			if err != nil && !strings.Contains(err.Error(), "may still have gone through") {
+				t.Errorf("error = %q does not say the outcome is unknown", err)
+			}
+		})
+	}
+}
+
+func TestDoDoesNotRepeatAPostWhoseResponseWasLost(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests.Add(1)
+		panic(http.ErrAbortHandler) // accepted, then the connection drops
+	}))
+	t.Cleanup(server.Close)
+
+	err := newClient(t, server.URL, 4, time.Millisecond).Post(context.Background(), "/send", map[string]string{"a": "b"}, nil)
+	if err == nil || requests.Load() != 1 {
+		t.Errorf("requests = %d, err = %v, want 1 request and an error", requests.Load(), err)
 	}
 }
 
