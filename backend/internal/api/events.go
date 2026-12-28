@@ -117,7 +117,7 @@ func (s *Server) handleRunEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		for _, event := range events {
+		for i, event := range events {
 			if err := writeSSEEvent(w, event); err != nil {
 				logger.Warn("events: client write failed", "run_id", runID, "error", err)
 				return
@@ -127,8 +127,9 @@ func (s *Server) handleRunEvents(w http.ResponseWriter, r *http.Request) {
 				flusher.Flush()
 				return
 			}
-			if event.Type == agent.EventRunPaused {
-				// A pause ends the stream unless an approved action is still running.
+			if event.Type == agent.EventRunPaused && i == len(events)-1 {
+				// A pause nothing has followed ends the stream, unless an approved action is
+				// still running. An earlier pause is history: replay what came after it.
 				busy, err := actionsInFlight(ctx, q, runID)
 				if err != nil || !busy {
 					flusher.Flush()

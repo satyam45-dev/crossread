@@ -2,7 +2,8 @@
 
 // useRunStream subscribes to a run's SSE stream and accumulates its events.
 //
-// A paused run closes the stream; call reopen() after a decision. A fresh
+// A paused run closes the stream; call reopen() after a decision. It stays paused
+// until every action it waits on is decided. A fresh
 // EventSource can't send Last-Event-ID, so it replays from the start and
 // seenRef (kept across reopens) dedupes by seq.
 
@@ -10,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { runEventsUrl } from "./api";
 import type {
+  ActionDecidedPayload,
   AnswerPayload,
   PausedAction,
   RunEvent,
@@ -34,6 +36,10 @@ const eventTypes: RunEventType[] = [
   "action_failed",
   "run_resumed",
 ];
+
+// How long a stream with undecided actions stays open for events still on their
+// way: a replay continuing past the pause, or the outcome of one just approved.
+const PAUSED_LINGER_MS = 5000;
 
 export interface RunStream {
   // In seq order.
@@ -75,7 +81,8 @@ export function useRunStream(
   const reopen = useCallback(() => setGeneration((n) => n + 1), []);
 
   // Seen seqs, reset only when the run changes (never on reopen) so replays don't duplicate.
-  const seenRef = useRef<{ runId: string | null; seqs: Set<number> }>({ runId, seqs: new Set() });
+  // waiting is the undecided actions, kept here for the same reason.
+  const seenRef = useRef<{ runId: string | null; seqs: Set<number>; waiting: PausedAction[] }>({ runId, seqs: new Set(), waiting: [] });
   // Latest onTerminal, kept out of the effect deps so re-renders don't resubscribe.
   const onTerminalRef = useRef(onTerminal);
   useEffect(() => {
@@ -84,8 +91,10 @@ export function useRunStream(
 
   useEffect(() => {
     if (!runId) return;
-    if (seenRef.current.runId !== runId) seenRef.current = { runId, seqs: new Set() };
-    const seen = seenRef.current.seqs;
+    if (seenRef.current.runId !== runId) seenRef.current = { runId, seqs: new Set(), waiting: [] };
+    const run = seenRef.current;
+    const seen = run.seqs;
+    let linger: ReturnType<typeof setTimeout> | undefined;
 
     const source = new EventSource(runEventsUrl(runId), { withCredentials: true });
 
@@ -102,9 +111,20 @@ export function useRunStream(
       }
       const event: RunEvent = { seq, type, payload };
       const terminal = type === "run_finished" || type === "run_failed";
-      const paused = type === "run_paused";
-      // The backend closes on all three; close our side too.
-      if (terminal || paused) source.close();
+      if (type === "run_paused") {
+        run.waiting = (payload as RunPausedPayload).waiting ?? [];
+      } else if (type === "action_decided") {
+        const decided = (payload as ActionDecidedPayload).action_id;
+        run.waiting = run.waiting.filter((a) => a.action_id !== decided);
+      } else if (terminal || type === "run_resumed") {
+        run.waiting = [];
+      }
+      const waiting = run.waiting;
+      const paused = waiting.length > 0;
+      // The backend closes on both; close our side too, or EventSource reconnects.
+      clearTimeout(linger);
+      if (terminal) source.close();
+      else if (paused) linger = setTimeout(() => source.close(), PAUSED_LINGER_MS);
 
       setState((prev) => {
         // A late event from a stream the UI has already moved away from.
@@ -126,12 +146,7 @@ export function useRunStream(
                 ? (payload as RunFailedPayload).error
                 : prev.stream.error,
             status,
-            waiting: paused
-              ? ((payload as RunPausedPayload).waiting ?? [])
-              : // A resume clears the pause; cards stay while a decision is in flight.
-                type === "run_resumed"
-                ? []
-                : prev.stream.waiting,
+            waiting,
           },
         };
       });
@@ -150,7 +165,10 @@ export function useRunStream(
     };
     // No onerror close: EventSource auto-reconnects with Last-Event-ID.
 
-    return () => source.close();
+    return () => {
+      clearTimeout(linger);
+      source.close();
+    };
   }, [runId, generation]);
 
   const stream = state.key === runId ? state.stream : initial;

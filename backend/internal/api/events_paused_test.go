@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,5 +104,24 @@ func TestRunEventsAnAwaitingApprovalRunDrainsAndCloses(t *testing.T) {
 	}
 	if frames[0].event != "run_started" || frames[2].event != "run_paused" {
 		t.Errorf("frames = %+v, want the transcript from the start through the pause", frames)
+	}
+}
+
+// Reopening a run after an approval replays past the pause to what followed it.
+func TestRunEventsReplaysPastAnEarlierPause(t *testing.T) {
+	pool := testPool(t)
+	t.Cleanup(api.SetSSETimingsForTest(10*time.Millisecond, time.Hour, 3*time.Second))
+
+	_, runID := seedRunForUser(t, pool, devUserEmail, "completed", nil, nil)
+	insertRunEvent(t, pool, runID, 1, "run_paused", `{"waiting":[]}`)
+	insertRunEvent(t, pool, runID, 2, "action_decided", `{}`)
+	insertRunEvent(t, pool, runID, 3, "run_finished", `{}`)
+
+	rec := httptest.NewRecorder()
+	newChatRouter(pool, &stubEnqueuer{}).ServeHTTP(rec, localRequest(http.MethodGet, "/api/runs/"+runID.String()+"/events", nil))
+	for _, want := range []string{"run_paused", "action_decided", "run_finished"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("the replay is missing %s:\n%s", want, rec.Body.String())
+		}
 	}
 }

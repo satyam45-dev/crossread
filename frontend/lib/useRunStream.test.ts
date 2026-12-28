@@ -57,3 +57,47 @@ test("switching runs starts from an empty transcript and accepts seq 1 again", (
   latest().emit("run_started", 1);
   expect(result.current.events.map((e) => e.seq)).toEqual([1]);
 });
+
+const waiting = [{ action_id: "a" }, { action_id: "b" }];
+
+test("deciding one of several actions keeps the run waiting on the rest", () => {
+  const { result } = renderHook(() => useRunStream("run-1"));
+  latest().emit("run_paused", 1, { waiting });
+  expect(result.current.status).toBe("paused");
+
+  act(() => result.current.reopen());
+  latest().emit("run_paused", 1, { waiting }); // the replay
+  latest().emit("action_decided", 2, { action_id: "a" });
+  latest().emit("action_executed", 3, { action_id: "a" });
+  expect(result.current.status).toBe("paused");
+  expect(result.current.waiting.map((a) => a.action_id)).toEqual(["b"]);
+
+  act(() => result.current.reopen());
+  latest().emit("action_decided", 4, { action_id: "b" });
+  expect(result.current.status).toBe("streaming");
+});
+
+test("a replay does not stop at a pause that is already history", () => {
+  vi.useFakeTimers();
+  const { result } = renderHook(() => useRunStream("run-1"));
+  latest().emit("run_paused", 1, { waiting });
+  expect(latest().closed).toBe(false);
+  latest().emit("action_decided", 2, { action_id: "a" });
+  latest().emit("action_decided", 3, { action_id: "b" });
+  latest().emit("run_resumed", 4);
+  vi.advanceTimersByTime(60_000);
+  expect(latest().closed).toBe(false);
+  latest().emit("run_finished", 5);
+  expect(result.current.status).toBe("terminal");
+  expect(latest().closed).toBe(true);
+  vi.useRealTimers();
+});
+
+test("a run that stays paused closes its stream", () => {
+  vi.useFakeTimers();
+  renderHook(() => useRunStream("run-1"));
+  latest().emit("run_paused", 1, { waiting });
+  vi.advanceTimersByTime(60_000);
+  expect(latest().closed).toBe(true);
+  vi.useRealTimers();
+});
