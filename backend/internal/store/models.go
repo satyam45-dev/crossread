@@ -103,6 +103,13 @@ type Message struct {
 	AgentRunID     *uuid.UUID         `json:"agent_run_id"`
 }
 
+type PasswordLink struct {
+	TokenHash []byte             `json:"token_hash"`
+	Email     string             `json:"email"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type RunEvent struct {
 	ID         uuid.UUID          `json:"id"`
 	AgentRunID uuid.UUID          `json:"agent_run_id"`
@@ -165,4 +172,10 @@ type UserLlmKey struct {
 	KeyLast4      string             `json:"key_last4"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type UserPassword struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	Hash      string             `json:"hash"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
