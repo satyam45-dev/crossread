@@ -33,6 +33,7 @@ import type {
   SourceName,
   Trace,
 } from "@/lib/types";
+import { useKeepAwake } from "@/lib/useKeepAwake";
 import { useRunStream } from "@/lib/useRunStream";
 
 const ALL_SOURCES: SourceName[] = ["jira", "notion", "gmail"];
@@ -46,6 +47,7 @@ const DEMO_QUESTIONS = [
 
 export default function Home() {
   const { me } = useAuthContext();
+  useKeepAwake();
 
   // undefined while loading, null on failure. Failure doesn't disable input; the server decides.
   const [connections, setConnections] = useState<ConnectionsInfo | null | undefined>(
