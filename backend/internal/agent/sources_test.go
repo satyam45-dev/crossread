@@ -74,7 +74,7 @@ func TestRunUsesTheOwnersRegistryAndRecordsUserSources(t *testing.T) {
 	pool := testPool(t)
 	seeded := seedRun(t, pool, "what projects do I have?")
 
-	demoTool := &fakeTool{name: "search_knowledge_base"}
+	demoTool := &fakeTool{name: "demo_search"}
 	userTool := &fakeTool{name: "jira_list_projects"}
 
 	provider := newFakeProvider(t,
@@ -164,11 +164,11 @@ func TestRunWhenTheResolverReturnsDemoModeUsesItsRegistry(t *testing.T) {
 	pool := testPool(t)
 	seeded := seedRun(t, pool, "which Atlas issues are blocked?")
 
-	demoTool := &fakeTool{name: "search_knowledge_base"}
+	demoTool := &fakeTool{name: "demo_search"}
 	demoRegistry := newRegistry(t, demoTool)
 	provider := newFakeProvider(t,
 		providerStep{kind: toolsCall, toolCalls: []llm.ToolCall{
-			{ID: "call-1", Name: "search_knowledge_base", Arguments: json.RawMessage(`{"q":"blocked"}`)},
+			{ID: "call-1", Name: "demo_search", Arguments: json.RawMessage(`{"q":"blocked"}`)},
 		}},
 		providerStep{kind: toolsCall, text: "answered from the demo workspace"},
 	)
@@ -198,7 +198,7 @@ func TestRunWithNoUsableSourcesFailsAndNeverBorrowsDemoData(t *testing.T) {
 	pool := testPool(t)
 	seeded := seedRun(t, pool, "what's in my mailbox?")
 
-	demoTool := &fakeTool{name: "search_knowledge_base"}
+	demoTool := &fakeTool{name: "demo_search"}
 	provider := newFakeProvider(t) // any call is an unscripted-call failure
 	o := newSourcesOrchestrator(t, pool, provider, newRegistry(t, demoTool),
 		func(_ context.Context, _ uuid.UUID) (*tools.Registry, agent.Sources, error) {
@@ -244,7 +244,7 @@ func TestRunWithNoSourcesConnectedFailsTerminallyRatherThanRetrying(t *testing.T
 	pool := testPool(t)
 	seeded := seedRun(t, pool, "what changed this week?")
 
-	demoTool := &fakeTool{name: "search_knowledge_base"}
+	demoTool := &fakeTool{name: "demo_search"}
 	provider := newFakeProvider(t) // any call is an unscripted-call failure
 	o := newSourcesOrchestrator(t, pool, provider, newRegistry(t, demoTool),
 		func(_ context.Context, _ uuid.UUID) (*tools.Registry, agent.Sources, error) {

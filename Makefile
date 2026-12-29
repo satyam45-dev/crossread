@@ -1,14 +1,11 @@
 -include .env
 export
 
-# PORT has a default here as well as in internal/config: `make index` curls the
-# running server, and an unset PORT would otherwise build the URL "localhost:/...".
-PORT ?= 8080
 DATABASE_URL ?= postgres://cortex:cortex@localhost:5432/cortex?sslmode=disable
 TEST_DATABASE_URL ?= postgres://cortex:cortex@localhost:5432/cortex_test?sslmode=disable
 
 .PHONY: dev web migrate migrate-test river-migrate river-migrate-test sqlc test check check-web \
-	seed seed-plan seed-jira seed-notion seed-notion-replace seed-gmail gmail-auth eval index
+	seed seed-plan seed-jira seed-notion seed-notion-replace seed-gmail gmail-auth eval
 
 dev: ## run the API server (includes queue workers)
 	cd backend && go run ./cmd/server
@@ -81,9 +78,3 @@ gmail-auth: ## authorize the demo-workspace Gmail once and cache the refresh tok
 #   make eval EVAL_FLAGS='-concurrency 2'
 eval: ## run the evaluation suite
 	cd backend && go run ./cmd/eval $(EVAL_FLAGS)
-
-# The Content-Type header is required, not decorative: the endpoint rejects a
-# request without it, which is what forces a browser to preflight it and stops
-# any page you happen to be visiting from queueing crawls at your local server.
-index: ## trigger reindexing of all sources into the vector store
-	curl -sS -f -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $(AUTH_API_TOKEN)" -d '{}' localhost:$(PORT)/api/admin/index

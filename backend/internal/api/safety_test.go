@@ -9,7 +9,7 @@ import (
 	"cortex/internal/api"
 )
 
-// HTTP-layer safety rails: per-user run rate limit and the admin gate.
+// HTTP-layer safety rails: per-user run rate limit.
 
 // The N+1th run inside an hour is a 429, and nothing is created for it.
 func TestChatRateLimitsTheNPlusFirstRun(t *testing.T) {
@@ -55,74 +55,4 @@ func TestChatRateLimitsTheNPlusFirstRun(t *testing.T) {
 		t.Errorf("another user's run = %d, want 202 (the limit must be per user; body %q)",
 			other.Code, other.Body.String())
 	}
-}
-
-// POST /api/admin/index: non-admin sessions get 403; admin sessions and the bearer token succeed.
-func TestAdminIndexGatesOnAdminIdentity(t *testing.T) {
-	pool := testPool(t)
-
-	newAdminRouter := func(enqueuer api.Enqueuer) http.Handler {
-		return api.NewRouter(withTestAuth(api.Deps{
-			DB:           pool,
-			Enqueuer:     enqueuer,
-			Model:        testModel,
-			IndexSources: indexSources,
-			Logger:       discardLogger(),
-			AdminEmails:  []string{"admin@example.com"},
-		}))
-	}
-
-	adminIndex := func(h http.Handler, cookie *http.Cookie) *httptest.ResponseRecorder {
-		var req *http.Request
-		if cookie != nil {
-			req = sessionRequest(http.MethodPost, "/api/admin/index", strings.NewReader(`{}`), cookie)
-		} else {
-			req = localRequest(http.MethodPost, "/api/admin/index", strings.NewReader(`{}`))
-		}
-		req.Header.Set("Content-Type", "application/json")
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		return rec
-	}
-
-	t.Run("a non-admin session is 403", func(t *testing.T) {
-		enqueuer := &stubEnqueuer{}
-		h := newAdminRouter(enqueuer)
-		cookie, _ := createSessionForEmail(t, pool, "user@example.com")
-
-		rec := adminIndex(h, cookie)
-		if rec.Code != http.StatusForbidden {
-			t.Fatalf("status = %d, want 403 (body %q)", rec.Code, rec.Body.String())
-		}
-		if len(enqueuer.indexed) != 0 {
-			t.Errorf("a 403'd request queued %v, want nothing", enqueuer.indexed)
-		}
-	})
-
-	t.Run("an admin session is accepted", func(t *testing.T) {
-		enqueuer := &stubEnqueuer{}
-		h := newAdminRouter(enqueuer)
-		cookie, _ := createSessionForEmail(t, pool, "admin@example.com")
-
-		rec := adminIndex(h, cookie)
-		if rec.Code != http.StatusAccepted {
-			t.Fatalf("status = %d, want 202 (body %q)", rec.Code, rec.Body.String())
-		}
-		if !equalStringSlices(enqueuer.indexed, indexSources) {
-			t.Errorf("queued %v, want %v", enqueuer.indexed, indexSources)
-		}
-	})
-
-	t.Run("the bearer token is accepted", func(t *testing.T) {
-		enqueuer := &stubEnqueuer{}
-		h := newAdminRouter(enqueuer)
-
-		rec := adminIndex(h, nil)
-		if rec.Code != http.StatusAccepted {
-			t.Fatalf("status = %d, want 202 (body %q)", rec.Code, rec.Body.String())
-		}
-		if !equalStringSlices(enqueuer.indexed, indexSources) {
-			t.Errorf("queued %v, want %v", enqueuer.indexed, indexSources)
-		}
-	})
 }

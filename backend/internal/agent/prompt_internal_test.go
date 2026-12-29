@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Demo mode must render a prompt byte-identical to the pre-split constant
+// Demo mode must render a prompt byte-identical to the golden file
 // (testdata/system_prompt_demo.golden): run_started stores it and eval baselines depend on it.
 
 func TestDemoSystemPromptIsByteIdenticalToThePreSplitPrompt(t *testing.T) {
@@ -45,8 +45,7 @@ func firstDivergence(a, b string) string {
 	return "one is a prefix of the other"
 }
 
-// The user-mode source guide lists only connected sources, never the demo
-// knowledge base, and adds hop discipline only with more than one source.
+// The user-mode source guide lists only connected sources, and adds hop discipline only with more than one source.
 func TestBuildSystemPromptUserModeCarriesOnlyConnectedSources(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -66,7 +65,6 @@ func TestBuildSystemPromptUserModeCarriesOnlyConnectedSources(t *testing.T) {
 			absentParts: []string{
 				"NOTION — the written record",
 				"GMAIL — anything that came from outside",
-				"KNOWLEDGE BASE",
 				"You can see three systems",
 				"ask which of the other two would record the missing half",
 			},
@@ -83,7 +81,6 @@ func TestBuildSystemPromptUserModeCarriesOnlyConnectedSources(t *testing.T) {
 			},
 			absentParts: []string{
 				"NOTION — the written record",
-				"KNOWLEDGE BASE",
 				"You can see three systems",
 			},
 		},
@@ -96,8 +93,6 @@ func TestBuildSystemPromptUserModeCarriesOnlyConnectedSources(t *testing.T) {
 				"NOTION — the written record",
 				"GMAIL — anything that came from outside",
 			},
-			// The knowledge base indexes the demo corpus, so never promise it on a user run.
-			absentParts: []string{"KNOWLEDGE BASE"},
 		},
 	}
 	for _, tt := range tests {

@@ -81,6 +81,4 @@ type Provider interface {
 	// GenerateStructured produces a completion constrained to schema. Callers
 	// still decode defensively: conformance is only as strict as the provider.
 	GenerateStructured(ctx context.Context, req Request, schema Schema) (Response, error)
-	// Embed returns one embedding vector per input text, in input order.
-	Embed(ctx context.Context, texts []string) ([][]float32, error)
 }

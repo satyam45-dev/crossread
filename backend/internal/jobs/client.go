@@ -25,7 +25,7 @@ type Queue struct {
 	processing bool
 }
 
-// jobTimeout bounds one agent run or indexing crawl. River's default (1 minute)
+// jobTimeout bounds one agent run. River's default (1 minute)
 // kills deep investigations; MAX_ITERATIONS is the real bound, so this only
 // stops wedged jobs. Must stay below RescueStuckJobsAfter (1h default).
 const jobTimeout = 15 * time.Minute
@@ -36,8 +36,6 @@ type Config struct {
 	Pool *pgxpool.Pool
 	// Worker executes agent runs. Nil registers no workers (enqueue-only client).
 	Worker *AgentRunWorker
-	// IndexWorker executes source reindexing. Nil leaves that queue unserved.
-	IndexWorker *IndexSourceWorker
 	// WriteWorker performs approved writes. Nil means this process cannot execute
 	// writes.
 	WriteWorker *ExecuteWriteWorker
@@ -48,8 +46,6 @@ type Config struct {
 	ExpireWorker *ExpireActionsWorker
 	// MaxWorkers is the concurrency on the agent_runs queue.
 	MaxWorkers int
-	// IndexWorkers is the concurrency on the index_source queue.
-	IndexWorkers int
 	// WriteWorkers is the concurrency on the write_actions queue.
 	WriteWorkers int
 	// Logger receives River's own logs.
@@ -69,7 +65,7 @@ func New(cfg Config) (*Queue, error) {
 
 	riverConfig := &river.Config{Logger: logger, JobTimeout: jobTimeout}
 
-	processing := cfg.Worker != nil || cfg.IndexWorker != nil ||
+	processing := cfg.Worker != nil ||
 		cfg.WriteWorker != nil || cfg.ResumeWorker != nil || cfg.ExpireWorker != nil
 	if processing {
 		workers := river.NewWorkers()
@@ -80,12 +76,6 @@ func New(cfg Config) (*Queue, error) {
 				return nil, fmt.Errorf("jobs: register agent run worker: %w", err)
 			}
 			queues[AgentRunQueue] = river.QueueConfig{MaxWorkers: positive(cfg.MaxWorkers, 1)}
-		}
-		if cfg.IndexWorker != nil {
-			if err := river.AddWorkerSafely(workers, cfg.IndexWorker); err != nil {
-				return nil, fmt.Errorf("jobs: register index source worker: %w", err)
-			}
-			queues[IndexSourceQueue] = river.QueueConfig{MaxWorkers: positive(cfg.IndexWorkers, 1)}
 		}
 		if cfg.ResumeWorker != nil {
 			if err := river.AddWorkerSafely(workers, cfg.ResumeWorker); err != nil {
@@ -150,48 +140,6 @@ func (q *Queue) EnqueueAgentRun(ctx context.Context, tx pgx.Tx, runID uuid.UUID)
 		return fmt.Errorf("enqueue agent run %s: %w", runID, err)
 	}
 	return nil
-}
-
-// EnqueueIndexSource queues a reindex of one source. Not transactional:
-// nothing to commit with, and indexing is idempotent.
-func (q *Queue) EnqueueIndexSource(ctx context.Context, source string) error {
-	if _, err := q.client.Insert(ctx, IndexSourceArgs{Source: source}, &river.InsertOpts{
-		Queue: IndexSourceQueue,
-		// One in-flight crawl per source. River rejects the insert unless all four
-		// required states (available, pending, running, scheduled) are listed;
-		// retryable is added so a crawl awaiting retry also counts.
-		UniqueOpts: river.UniqueOpts{
-			ByArgs: true,
-			ByState: []rivertype.JobState{
-				rivertype.JobStateAvailable,
-				rivertype.JobStatePending,
-				rivertype.JobStateRunning,
-				rivertype.JobStateScheduled,
-				rivertype.JobStateRetryable,
-			},
-		},
-	}); err != nil {
-		return fmt.Errorf("enqueue index of %s: %w", source, err)
-	}
-	return nil
-}
-
-// NewestFinalizedIndexJob reports when the latest index_source job finalized,
-// and whether any has. Used for the refresh cooldown, since documents.updated_at
-// doesn't move when a crawl changes nothing.
-func (q *Queue) NewestFinalizedIndexJob(ctx context.Context) (finishedAt time.Time, ok bool, err error) {
-	result, err := q.client.JobList(ctx, river.NewJobListParams().
-		Kinds((IndexSourceArgs{}).Kind()).
-		States(rivertype.JobStateCompleted, rivertype.JobStateCancelled, rivertype.JobStateDiscarded).
-		OrderBy(river.JobListOrderByFinalizedAt, river.SortOrderDesc).
-		First(1))
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("jobs: list finalized index jobs: %w", err)
-	}
-	if len(result.Jobs) == 0 || result.Jobs[0].FinalizedAt == nil {
-		return time.Time{}, false, nil
-	}
-	return *result.Jobs[0].FinalizedAt, true, nil
 }
 
 func positive(value, fallback int) int {

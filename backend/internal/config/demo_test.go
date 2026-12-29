@@ -43,7 +43,7 @@ var demoJiraEnv = map[string]string{
 	"JIRA_EMAIL":     testJiraEmail,
 	"JIRA_API_TOKEN": testJiraAPIToken,
 	"JIRA_PROJECTS":  testJiraProjectsPin,
-	// Funds the indexing crawl.
+	// Only cmd/eval uses it.
 	"OPENAI_API_KEY": testAPIKey,
 }
 

@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -67,7 +66,6 @@ func (s *Server) authenticateBearer(w http.ResponseWriter, r *http.Request, next
 	next.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), auth.User{
 		ID:      user.ID,
 		Email:   user.Email,
-		IsAdmin: true,
 		Machine: true,
 	})))
 }
@@ -101,9 +99,8 @@ func (s *Server) authenticateSession(w http.ResponseWriter, r *http.Request, nex
 	}
 
 	user := auth.User{
-		ID:      row.UserID,
-		Email:   row.Email,
-		IsAdmin: slices.Contains(s.deps.AdminEmails, row.Email),
+		ID:    row.UserID,
+		Email: row.Email,
 	}
 	if row.Name != nil {
 		user.Name = *row.Name

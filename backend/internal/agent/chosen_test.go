@@ -11,7 +11,7 @@ import (
 )
 
 // A question limited to Gmail runs with only Gmail's tools: the model is
-// never offered Jira or the knowledge base, run_started says so, and the
+// never offered Jira, run_started says so, and the
 // excluded tools never execute.
 func TestChosenSourcesNarrowTheRun(t *testing.T) {
 	pool := testPool(t)
@@ -22,7 +22,6 @@ func TestChosenSourcesNarrowTheRun(t *testing.T) {
 	}
 
 	jira := &fakeTool{name: "jira_search_issues"}
-	kb := &fakeTool{name: "search_knowledge_base"}
 	gmail := &fakeTool{name: "gmail_search"}
 
 	provider := newFakeProvider(t,
@@ -31,7 +30,7 @@ func TestChosenSourcesNarrowTheRun(t *testing.T) {
 		}},
 		providerStep{kind: toolsCall, text: "Ines Brandt, by email"},
 	)
-	o := newSourcesOrchestrator(t, pool, provider, newRegistry(t, jira, kb, gmail), nil)
+	o := newSourcesOrchestrator(t, pool, provider, newRegistry(t, jira, gmail), nil)
 	if err := o.Run(context.Background(), seeded.runID); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -39,8 +38,8 @@ func TestChosenSourcesNarrowTheRun(t *testing.T) {
 	if run := loadRun(t, pool, seeded.runID); run.status != "completed" {
 		t.Fatalf("run status = %q, want completed (error %v)", run.status, run.errText)
 	}
-	if jira.executions() != 0 || kb.executions() != 0 || gmail.executions() != 1 {
-		t.Errorf("executions jira=%d kb=%d gmail=%d, want 0 0 1", jira.executions(), kb.executions(), gmail.executions())
+	if jira.executions() != 0 || gmail.executions() != 1 {
+		t.Errorf("executions jira=%d gmail=%d, want 0 1", jira.executions(), gmail.executions())
 	}
 
 	started := runStartedOf(t, pool, seeded.runID)

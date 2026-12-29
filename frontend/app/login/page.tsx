@@ -39,7 +39,6 @@ const QUICKSTART = [
   "make seed",
   "make dev",
   "make web",
-  "make index",
 ];
 
 // Highlights command names; arguments are muted.
@@ -68,7 +67,6 @@ const TOOLS = [
   { src: "Jira", read: ["jira_search_issues", "jira_get_issue", "jira_get_comments", "jira_get_issue_history", "jira_list_projects"], write: ["jira_create_issue", "jira_add_comment", "jira_update_issue", "jira_transition_issue"] },
   { src: "Notion", read: ["notion_search", "notion_get_page"], write: ["notion_create_page", "notion_append_to_page"] },
   { src: "Gmail", read: ["gmail_search", "gmail_get_message"], write: ["gmail_send_email", "gmail_create_draft"] },
-  { src: "Knowledge base", read: ["search_knowledge_base"], write: [] },
 ];
 
 const FAQ = [
@@ -191,7 +189,7 @@ export default function LoginPage() {
 
         <section className={section} aria-labelledby="tools-h">
           <div className="mx-auto max-w-7xl">
-            <h2 id="tools-h" className={h2}><Words text="Ten tools to read, eight to act" /></h2>
+            <h2 id="tools-h" className={h2}><Words text="Nine tools to read, eight to act" /></h2>
             <p className="mt-4 max-w-xl text-muted-foreground" data-reveal>Reads run on their own. Writes wait for you.</p>
             <div className="mt-12 overflow-x-auto rounded-2xl border border-border bg-card" data-reveal style={delay(250)}>
               <table className="w-full min-w-[640px] text-left text-sm">

@@ -12,11 +12,8 @@ import (
 // have. Permanent for the job, like ErrNoSources.
 var ErrNoChosenSources = errors.New("agent: none of the chosen sources is available")
 
-// knowledgeBaseTool spans every source, so it cannot honour a subset.
-const knowledgeBaseTool = "search_knowledge_base"
-
 // toolSource returns the source a tool belongs to by name prefix, or "" for
-// none (the knowledge base).
+// none.
 func toolSource(name string) string {
 	for _, s := range []string{"jira", "notion", "gmail"} {
 		if strings.HasPrefix(name, s+"_") {
@@ -28,10 +25,7 @@ func toolSource(name string) string {
 
 // restrictSources limits a run to the chosen sources. A nil or all-covering
 // choice returns reg and src unchanged so the prompt stays byte-identical;
-// otherwise excluded sources' tools and the knowledge base are dropped.
-//
-// ponytail: the knowledge base is dropped whole; filtering its SQL by
-// source = ANY($sources) would keep it for restricted runs.
+// otherwise excluded sources' tools are dropped.
 func restrictSources(reg *tools.Registry, src Sources, chosen []string) (*tools.Registry, Sources, error) {
 	if len(chosen) == 0 {
 		return reg, src, nil
@@ -52,9 +46,6 @@ func restrictSources(reg *tools.Registry, src Sources, chosen []string) (*tools.
 		return reg, src, nil
 	}
 	filtered := reg.Filter(func(name string) bool {
-		if name == knowledgeBaseTool {
-			return false
-		}
 		s := toolSource(name)
 		return s == "" || slices.Contains(kept, s)
 	})

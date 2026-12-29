@@ -72,7 +72,7 @@ func NewRegistryBuilder(cfg RegistryBuilderConfig) (*RegistryBuilder, error) {
 }
 
 // ForUser resolves one run's tool registry. Demo mode is all-or-nothing: the
-// demo registry, or ONLY the user's connected sources (no knowledge base).
+// demo registry, or ONLY the user's connected sources.
 //
 // A permanently broken connection is marked status=error and dropped, never
 // replaced with demo data. Transient failures return a plain error so River

@@ -1,6 +1,6 @@
 # Crossread demo script
 
-Three questions of increasing difficulty against the seeded corpus (fictional company **Vantage Labs**, mid-way through the "Atlas" payments launch). Setup: signed in, personal OpenAI key added, **zero personal connections** (demo mode — all three seeded sources + knowledge base). Total run time: 2–3 minutes.
+Three questions of increasing difficulty against the seeded corpus (fictional company **Vantage Labs**, mid-way through the "Atlas" payments launch). Setup: signed in, personal OpenAI key added, **zero personal connections** (demo mode — all three seeded sources). Total run time: 2–3 minutes.
 
 ## Question 1 — warm-up, single source
 
@@ -41,9 +41,9 @@ Executed literally on a clean checkout, following only the README. Target: worki
 - [x] `make migrate` applies application + queue schema cleanly on the empty database
 - [x] `make gmail-auth` — one-time interactive consent; verified the flow starts and waits for the browser (a previously cached token stood in for completing it headlessly)
 - [x] `make seed` loads Jira, Notion, and Gmail fixtures — verified idempotent: second run reported Notion `created=0 skipped=5`, Gmail `inserted=0 skipped=16`, fixtures verified searchable
-- [x] `make dev` + `make web` start; `make index` indexed all three sources (jira 99, notion 6, gmail 16 documents)
+- [x] `make dev` + `make web` start
 - [x] Key added (validated live against OpenAI); browser Google sign-in exercised separately since it needs an interactive consent screen
 - [x] Demo question 1 answered with 11 citations to real Jira URLs after 12 tool calls; the run's SSE event stream replays in full
 - [x] Elapsed time from checkout to answered question: **8 minutes**, including diagnosing the two issues the test caught (target < 15 min)
 
-Two breaks found and fixed during the test: the seeder's deliberately unscoped Gmail client predated the query-scope hardening and was refused by it (fixed by declaring `AllowUnscoped`), and the README originally listed `make index` before `make dev` even though indexing is triggered through the running server's admin endpoint (reordered).
+One break found and fixed during the test: the seeder's deliberately unscoped Gmail client predated the query-scope hardening and was refused by it (fixed by declaring `AllowUnscoped`).

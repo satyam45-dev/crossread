@@ -7,7 +7,7 @@ The decisions behind Crossread, what it deliberately leaves out, and how write a
 | Excluded | Reason |
 |---|---|
 | LangChain / LangGraph | The agent loop **is** the product, so it is owned rather than hidden behind a framework. Both are also Python/TS-first; `langchaingo` is second-class. |
-| Pinecone | pgvector is correct at this scale and enables SQL joins between vectors and relational metadata. Retrieval sits behind an interface, so a dedicated store is a config change later. |
+| A vector database | Jira, Notion and Gmail are read live through their own search, so an answer is never based on an out-of-date copy, and there is no index to build, pay for or secure. An earlier version had pgvector search over the demo data only; it was removed because no real account used it. |
 | Redis / Kafka | River gives real production queue semantics (retries, backoff, worker pools, transactional enqueue) on Postgres — fewer moving parts. |
 | Supabase | The backend is built by hand; its bundled auth/storage is dead weight. Neon is pure Postgres if a hosted mirror is needed. |
 
@@ -52,19 +52,19 @@ executed write cannot be undone, so the record is the recourse.
 
 **Why River and not Redis/Celery-style queues?** Agent runs are long, fallible jobs — they need retries with backoff, bounded concurrency, and at-least-once execution. River provides all of that on Postgres with *transactional enqueue*: the chat message insert and the job enqueue commit atomically, so there is no window where a message exists but its run was lost. One fewer system to operate, and the queue is inspectable with SQL.
 
-**Why pgvector and not Pinecone/Weaviate?** At demo-to-startup scale, vector search next to the relational data wins: one query can join chunk embeddings against document metadata, permissions, and freshness. Retrieval is behind an interface; if the corpus ever hits tens of millions of vectors, a dedicated store is a bounded swap, not a rewrite.
+**Why no RAG or vector search?** The questions are about current state: who owns a ticket, what changed, what the last email said. Live search answers those from the source itself, while an index is a second copy of private data that goes stale. The trade-off is that keyword search can miss a document that uses different words, so the agent is told to retry with different terms before it says something does not exist. If that became the main cause of wrong answers, semantic search would be worth adding back behind the same tool interface.
 
 **Why no agent framework?** The orchestrator loop — decide, call a tool, observe, compact context when it grows, stop when the answer is supported — is a few hundred lines of straight-line Go. Owning it means owning the failure surface: deduplication of repeated tool calls, honest failure when every source is down, token budgets, and a complete event log. Frameworks hide exactly the parts that need to be visible here.
 
 **How does human-in-the-loop work?** It is a queue feature, and it is what the run event log was built for: the log is complete enough to reconstruct the agent's transcript at any point, so pausing is just persisting. A proposed write moves the run to `awaiting_approval` with the pending action stored, the worker is released, and a decision enqueues a resume job that rebuilds the transcript from the events and continues from the iteration it stopped at — iterations, token totals and evidence all carried over, recovered from the log rather than from a second source of truth. `ReconstructTranscript` is production code, not a test helper, precisely because resuming a run and replaying one are the same operation. The same mechanism would gate mid-run clarifying questions.
 
-**How does it scale?** The API server and queue workers are stateless and scale horizontally as-is. The measured bottlenecks have cheap upgrade paths that don't change the architecture: SSE polling → Postgres LISTEN/NOTIFY, River → Kafka if job volume demands it, pgvector → dedicated vector store past ~10M vectors, trace events → OTel + columnar storage.
+**How does it scale?** The API server and queue workers are stateless and scale horizontally as-is. The measured bottlenecks have cheap upgrade paths that don't change the architecture: SSE polling → Postgres LISTEN/NOTIFY, River → Kafka if job volume demands it, trace events → OTel + columnar storage.
 
 ## What comes next
 
 - **Guardrails** — prompt-injection checks on retrieved content, output faithfulness check before answering
 - **CI eval gates** — run the eval suite against recorded baselines on every PR; fail on regression
-- **Persistent memory** — post-run extraction of durable facts, embedded and retrieved into future runs
+- **Persistent memory** — post-run extraction of durable facts, reused in future runs
 - **Answer feedback** — thumbs-up/down on answers feeding the eval set
 - **MCP** — reimplement the tool layer as MCP servers behind the same tool interface
 - **Multi-tenancy & hosted deploy** — org scoping, per-tenant rate limits, hosted Postgres (Neon) + Go binary + Vercel frontend

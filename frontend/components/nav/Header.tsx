@@ -13,26 +13,15 @@ import { Avatar, signOut } from "@/components/nav/AccountMenu";
 import type { Me } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-// Sources is listed only where an indexed corpus exists.
 const navItems = [
   { href: "/", label: "Chat" },
-  { href: "/sources", label: "Sources", needsIndex: true },
   { href: "/actions", label: "Actions" },
   { href: "/connections", label: "Connections" },
 ];
 
-export function Header({
-  me,
-  indexingAvailable,
-}: {
-  me: Me | null;
-  // undefined while probing; Sources appears only on a positive answer.
-  indexingAvailable?: boolean;
-}) {
+export function Header({ me }: { me: Me | null }) {
   const pathname = usePathname();
   if (isPublicPath(pathname)) return null;
-
-  const items = navItems.filter((item) => indexingAvailable || !item.needsIndex);
 
   const link = (href: string) =>
     cn(
@@ -49,7 +38,7 @@ export function Header({
         <span className="text-[15px] font-medium">Crossread</span>
       </Link>
       <nav className="order-last -mx-4 flex w-[calc(100%+2rem)] items-center gap-1 overflow-x-auto border-t border-border px-3 py-2 [scrollbar-width:none] md:order-none md:mx-0 md:w-auto md:overflow-visible md:border-0 md:p-0" aria-label="Main">
-        {items.map((item) => (
+        {navItems.map((item) => (
           <Link key={item.href} href={item.href} className={cn(link(item.href), "shrink-0")} aria-current={pathname === item.href ? "page" : undefined}>
             {item.label}
           </Link>

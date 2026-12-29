@@ -77,15 +77,13 @@ func (s *stubTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, 
 	return tools.Result{Content: "stub", Evidence: []tools.EvidenceItem{}}, nil
 }
 
-// newDemoRegistry stands in for the demo registry, including the demo-only
-// knowledge-base tool.
+// newDemoRegistry stands in for the demo registry.
 func newDemoRegistry(t *testing.T) *tools.Registry {
 	t.Helper()
 	r, err := tools.NewRegistry(
 		&stubTool{name: "jira_search_issues"},
 		&stubTool{name: "notion_search"},
 		&stubTool{name: "gmail_search"},
-		&stubTool{name: "search_knowledge_base"},
 	)
 	if err != nil {
 		t.Fatalf("build demo registry: %v", err)

@@ -15,7 +15,6 @@ export const SOURCE_DOT: Record<string, string> = {
   jira: "bg-sky-500",
   notion: "bg-foreground/70",
   gmail: "bg-rose-500",
-  knowledge_base: "bg-amber-500",
 };
 
 export function MessageInput({

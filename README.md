@@ -14,7 +14,7 @@ Ask *"Why was the payment integration delayed and how did it affect the launch d
 - **Traceable runs.** LLM calls, tool calls and retrieved documents are stored as an event stream and sent to the browser over SSE. The trace panel shows the agent move from Jira to Notion to Gmail. Reopen a chat later and the full trace is still there, or pick up a run that is still going.
 - **Built to say "I don't know".** The agent is told to answer only from what it found, and drafts get a completeness check before they are returned. On a 20-case evaluation suite, tuning moved correctness from 55% to **85%** and faithfulness from 70% to **95%**, with no made-up answers on the negative cases.
 - **Human-approved write actions.** Crossread can propose emails, Jira changes and Notion pages, but nothing is sent until a person approves it. The paused run holds no worker and resumes from its event log.
-- **One binary, one database.** The API server, job queue and agent run in a single Go process. One Postgres holds the relational data, the vectors (pgvector) and the job queue (River).
+- **One binary, one database.** The API server, job queue and agent run in a single Go process. One Postgres holds the application data and the job queue (River).
 
 ## What you can do
 
@@ -23,14 +23,12 @@ Ask *"Why was the payment integration delayed and how did it affect the launch d
 - **Open any step of the trace** to see its full input, what came back and the sources it found.
 - **Organise chats.** Search, pin, rename and delete them from the sidebar.
 - **Connect your own accounts**, or try the read-only demo workspace if the deployment has one.
-- **Browse the index.** With a demo index in place, the **Sources** page lists the documents behind the knowledge base.
 
 | Source | Reads | Writes, after approval |
 |---|---|---|
 | Jira | projects, issue search, issues, comments, history | create, update, comment, change status |
 | Notion | page search, page content | create a page, append to a page |
 | Gmail | message search, messages | send an email, create a draft |
-| Knowledge base (demo workspace only) | semantic search over the indexed demo documents | none |
 
 There is no delete tool, and Notion writes never change existing content.
 
@@ -46,13 +44,13 @@ Three things run: the website on Vercel, one Go program on Render, and one Postg
 4. Every step is saved to `run_events` and streamed to the browser over SSE.
 5. A separate pass adds citations. Code drops any that point to a source the run never opened.
 
-Your own Jira, Notion and Gmail are always searched live. The vector search in the diagram serves only the demo workspace.
+Your own Jira, Notion and Gmail are always searched live, through their own APIs. Nothing is copied into an index first.
 
 The diagram can be edited at excalidraw.com from [`architecture.excalidraw`](docs/architecture/architecture.excalidraw).
 
 ### The agent loop
 
-There are 18 tools: 10 read and 8 propose a change. A run is bounded: at most 12 steps, 15 seconds per tool call with one retry, and a budget of about 80,000 tokens that compacts older results. Repeated tool calls are served from a cache. A failed tool call goes back to the model as text, so it can try another way. At the limit, the model answers with what it has.
+There are 17 tools: 9 read and 8 propose a change. A run is bounded: at most 12 steps, 15 seconds per tool call with one retry, and a budget of about 80,000 tokens that compacts older results. Repeated tool calls are served from a cache. A failed tool call goes back to the model as text, so it can try another way. At the limit, the model answers with what it has.
 
 ### Changes that need approval
 
@@ -80,13 +78,13 @@ A 20-case ground-truth suite (single-hop, multi-hop, cross-source and negative c
 | citation support | 60% | 65% | informative |
 | efficiency | 80% | 90% | informative |
 
-These are single-run numbers from a suite that was also used for tuning, with about ±10 points of run-to-run variance. Full-suite runs are stored keyed by git SHA, so results can be compared over time; `make eval` reports the rates and does not fail below a threshold. A full pass costs about $2 in OpenAI spend.
+These are single-run numbers from a suite that was also used for tuning, with about ±10 points of run-to-run variance. They were measured on an earlier version that also had a vector search tool over the demo data; the suite has not been re-run since that tool was removed. Full-suite runs are stored keyed by git SHA, so results can be compared over time; `make eval` reports the rates and does not fail below a threshold. A full pass costs about $2 in OpenAI spend.
 
 ## Tech stack
 
 - **Backend:** Go, Chi, pgx + sqlc, goose migrations, River job queue, openai-go
-- **Data:** PostgreSQL 16 with pgvector
-- **Models:** `gpt-4o` for the agent and eval judges, `gpt-4o-mini` for summaries, `text-embedding-3-small` for search
+- **Data:** PostgreSQL 16
+- **Models:** `gpt-4o` for the agent and eval judges, `gpt-4o-mini` for summaries
 - **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS
 - **Integrations:** Jira Cloud, Notion and Gmail APIs (OAuth for Gmail; OAuth or a pasted token for Jira and Notion), Google or email/password sign-in, account emails over SMTP or Brevo
 - **Testing:** table-driven Go tests, frontend tests, GitHub Actions CI, LLM-judged eval suite
@@ -99,7 +97,7 @@ The quickstart takes about 15 minutes **once you have these in hand** (allow an 
 
 - **Docker + Docker Compose**, **Go 1.26+**, **Node 22.12+**, `make`
 - **goose**, used by `make migrate` and the tests: `go install github.com/pressly/goose/v3/cmd/goose@v3.27.3`
-- **OpenAI API key** — the server's own key is optional and used for indexing, the knowledge base and `make eval`; each signed-in user adds their own key in the UI for chat (bring-your-own-key)
+- **OpenAI API key** — the server's own key is optional and used only for `make eval`; each signed-in user adds their own key in the UI for chat (bring-your-own-key)
 - **Jira** — an Atlassian Cloud site (free plan works) with the Jira product installed, plus an API token from id.atlassian.com
 - **Notion** — a free workspace with an internal integration (notion.so/my-integrations); share a parent page with the integration
 - **Google Cloud project** with the Gmail API enabled and an OAuth consent screen in **Testing** mode (your demo Google account listed as a test user), holding **two OAuth clients**:
@@ -114,19 +112,18 @@ Write actions are off until you enable them per source. Gmail needs extra scopes
 ```bash
 git clone https://github.com/satyam45-dev/crossread.git && cd crossread
 cp .env.example .env       # fill in the keys — every variable is documented in the file
-docker compose up -d       # Postgres 16 + pgvector on :5432
+docker compose up -d       # Postgres 16 on :5432
 make migrate               # application schema + job-queue schema (the server also does this on start)
 (cd frontend && npm ci)    # frontend packages
 make gmail-auth            # one-time OAuth consent for the demo mailbox (Desktop client)
 make seed                  # load the fixture corpus into Jira, Notion, and Gmail
 make dev                   # API server + queue workers on :8080
 make web                   # (second terminal) frontend on :3000
-make index                 # (once the server is up) crawl + embed the corpus into the knowledge base
 ```
 
 Notes on `.env`:
 
-- **Always required.** The server will not start without `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `AUTH_API_TOKEN` and `LLM_KEY_ENCRYPTION_SECRET` (64 hex characters, from `openssl rand -hex 32`). `make index` signs in with `AUTH_API_TOKEN`.
+- **Always required.** The server will not start without `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `AUTH_API_TOKEN` and `LLM_KEY_ENCRYPTION_SECRET` (64 hex characters, from `openssl rand -hex 32`).
 - **Migrations run on start.** `make dev` applies pending migrations to whatever `DATABASE_URL` points at, so keep it on a local database.
 - **The demo is optional.** The Jira, Notion and Gmail credentials configure the *demo workspace*, a read-only showcase users can opt into. Leave them out and every user connects their own sources instead. The quickstart sets up a demo because it is the fastest way to see the agent work.
 - **Pin the demo.** Demo Jira requires `JIRA_PROJECTS` (the fixtures use `ATLAS,BEACON,COMET`) and demo Gmail requires `GMAIL_QUERY_SCOPE`, so a signed-in user cannot reach data outside the demo set. Demo Notion is limited to the pages shared with the integration.
@@ -137,7 +134,7 @@ Then in the browser at **http://localhost:3000**:
 
 1. On the landing page choose **Sign in**, then *Continue with Google*, or create an account with an email link.
 2. Add your own OpenAI key under **Settings** (*Validate & save*). Chat is locked until you do. The key is stored encrypted, and only the last 4 digits ever come back.
-3. Go to **Connections** and turn on **Use demo workspace**. A new account starts with nothing connected. With the demo on, runs search the seeded corpus across all three sources plus the knowledge base.
+3. Go to **Connections** and turn on **Use demo workspace**. A new account starts with nothing connected. With the demo on, runs search the seeded corpus across all three sources.
 4. Back on **Chat**, ask away, and watch the trace as it runs: every tool call, its arguments, latency and how many sources it found. On small screens it is behind the **Trace** button.
 
 To search your own accounts, connect them under **Connections** and turn the demo off. While the demo is on it takes priority, and a run never mixes the two.
@@ -159,7 +156,7 @@ Credential setup is documented in [`setup.md`](docs/setup.md); the demo script w
 
 ## Documentation
 
-- [Design notes](docs/design.md): why no framework, Redis or Pinecone, how write approval works, and how it scales
+- [Design notes](docs/design.md): why no framework, Redis or vector database, how write approval works, and how it scales
 - [Credential setup](docs/setup.md): step by step for OpenAI, Jira, Notion and Google
 - [Demo script](docs/demo.md): three questions of increasing difficulty with expected answers
 - [Deployment](docs/deploy.md): Neon, Render and Vercel

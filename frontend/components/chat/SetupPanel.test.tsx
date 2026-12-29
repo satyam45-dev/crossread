@@ -12,7 +12,6 @@ const info = (over: Partial<ConnectionsInfo> = {}): ConnectionsInfo => ({
   mode: "user",
   use_demo_workspace: false,
   demo_available: true,
-  indexing_available: false,
   one_click: { gmail: true, jira: true, notion: false },
   sources: {
     gmail: { status: "connected", identity: { email: "me@example.com" }, writes_enabled: false },

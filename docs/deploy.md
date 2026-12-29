@@ -11,15 +11,14 @@ order means going back.
 
 ---
 
-## 1. Neon — Postgres with pgvector
+## 1. Neon — Postgres
 
-Render's free Postgres has no pgvector, and Crossread keeps its vectors, its
-relational data and its job queue in one database on purpose. So the database is
-Neon.
+Crossread keeps its data and its job queue in one Postgres database.
 
 1. Create a project at https://console.neon.tech
 2. Copy the **pooled** connection string. Keep `?sslmode=require`.
-3. Enable the extension:
+3. Enable the extension (nothing uses it now, but the first migration still
+   creates it):
    ```sql
    CREATE EXTENSION IF NOT EXISTS vector;
    ```
@@ -77,7 +76,7 @@ The repository has a `Dockerfile` and a `render.yaml` blueprint.
    | `JIRA_BASE_URL` `JIRA_EMAIL` `JIRA_API_TOKEN` `JIRA_PROJECTS` | as in your local `.env` (all four, or none) |
    | `NOTION_TOKEN` | as local |
    | `GMAIL_QUERY_SCOPE` | as local — pins every demo search to the demo slice |
-   | `OPENAI_API_KEY` | your key — funds indexing the demo corpus. Required only with a demo workspace; user questions run on each user's own key |
+   | `OPENAI_API_KEY` | not needed on a deployment: only `make eval` uses it; user questions run on each user's own key |
 
    > **If you configure a demo workspace, set `AUTH_ALLOWED_EMAILS`.** The demo
    > is somebody's real Jira site and real mailbox, scoped by the pins but real.

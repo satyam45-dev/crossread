@@ -163,7 +163,7 @@ func TestForUserWithZeroConnectionsGetsTheFullDemoRegistry(t *testing.T) {
 	if len(sources.Connected) != 0 {
 		t.Errorf("sources.Connected = %v, want empty in demo mode", sources.Connected)
 	}
-	want := []string{"gmail_search", "jira_search_issues", "notion_search", "search_knowledge_base"}
+	want := []string{"gmail_search", "jira_search_issues", "notion_search"}
 	if got := registry.Names(); !slices.Equal(got, want) {
 		t.Errorf("demo registry names = %v, want the full demo set %v", got, want)
 	}
@@ -187,14 +187,9 @@ func TestForUserJiraOnlyBuildsOnlyJiraToolsFromTheirCredentials(t *testing.T) {
 		t.Errorf("sources.Connected = %v, want [jira]", sources.Connected)
 	}
 
-	// ONLY the Jira tools: no demo, no other sources, no knowledge base.
+	// ONLY the Jira tools: no demo, no other sources.
 	if got := registry.Names(); !slices.Equal(got, jiraToolNames) {
 		t.Errorf("registry names = %v, want exactly the jira tool set %v", got, jiraToolNames)
-	}
-	for _, name := range registry.Names() {
-		if name == "search_knowledge_base" {
-			t.Error("a user-mode registry carries search_knowledge_base; the demo corpus must not answer for real data")
-		}
 	}
 
 	tool, ok := registry.Get("jira_list_projects")
@@ -236,7 +231,7 @@ func TestForUserDemoToggleRestoresTheFullDemoSet(t *testing.T) {
 	if sources.Mode != agent.ModeDemo {
 		t.Errorf("sources.Mode with the toggle on = %q, want demo", sources.Mode)
 	}
-	want := []string{"gmail_search", "jira_search_issues", "notion_search", "search_knowledge_base"}
+	want := []string{"gmail_search", "jira_search_issues", "notion_search"}
 	if got := registry.Names(); !slices.Equal(got, want) {
 		t.Errorf("registry names with the toggle on = %v, want the full demo set %v", got, want)
 	}

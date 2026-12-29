@@ -58,7 +58,7 @@ func TestNewRegistryBuilderAcceptsANilDemoRegistry(t *testing.T) {
 
 func TestForUserResolvesSourcesAcrossDemoConfigurations(t *testing.T) {
 	// The full demo tool set, matching the stand-in newDemoRegistry builds.
-	demoToolNames := []string{"gmail_search", "jira_search_issues", "notion_search", "search_knowledge_base"}
+	demoToolNames := []string{"gmail_search", "jira_search_issues", "notion_search"}
 
 	tests := []struct {
 		name string

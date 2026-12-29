@@ -39,9 +39,6 @@ type connectionsResponse struct {
 	DemoAvailable bool `json:"demo_available"`
 	// DemoSources names the sources the demo workspace covers.
 	DemoSources []string `json:"demo_sources,omitempty"`
-	// IndexingAvailable gates the Sources view. Not the same as DemoAvailable:
-	// indexing also needs the server's OpenAI key, or every refresh would 503.
-	IndexingAvailable bool `json:"indexing_available"`
 	// OneClick names sources connectable by button: Gmail always, Jira and Notion
 	// when their OAuth apps are configured.
 	OneClick map[string]bool `json:"one_click"`
@@ -79,11 +76,10 @@ func (s *Server) handleGetConnections(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := connectionsResponse{
-		Mode:              connections.Mode(len(infos), useDemo, s.deps.Connections.DemoAvailable()),
-		UseDemoWorkspace:  useDemo,
-		DemoAvailable:     s.deps.Connections.DemoAvailable(),
-		DemoSources:       s.deps.Connections.DemoSources(),
-		IndexingAvailable: len(s.deps.IndexSources) > 0,
+		Mode:             connections.Mode(len(infos), useDemo, s.deps.Connections.DemoAvailable()),
+		UseDemoWorkspace: useDemo,
+		DemoAvailable:    s.deps.Connections.DemoAvailable(),
+		DemoSources:      s.deps.Connections.DemoSources(),
 		OneClick: map[string]bool{
 			connections.SourceJira:   s.deps.AtlassianOAuth.Configured(),
 			connections.SourceNotion: s.deps.NotionOAuth.Configured(),

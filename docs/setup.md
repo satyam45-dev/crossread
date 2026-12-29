@@ -31,7 +31,7 @@ cp .env.example .env
 
 | Tool | Why | Check |
 |---|---|---|
-| Docker + Compose | Postgres 16 with pgvector | `docker --version` |
+| Docker + Compose | Postgres 16 | `docker --version` |
 | Go 1.23+ | the backend | `go version` |
 | Node 20+ | the frontend | `node --version` |
 | `make` | every command in this repo | `make --version` |
@@ -60,16 +60,14 @@ openssl rand -hex 24   # -> AUTH_API_TOKEN
 - **`LLM_KEY_ENCRYPTION_SECRET`** encrypts each user's stored OpenAI key at rest
   (AES-256-GCM). It must be exactly 64 hex characters — 32 bytes. Rotating it invalidates
   every stored key, and users simply re-add theirs.
-- **`AUTH_API_TOKEN`** is a static bearer token for callers that are not browsers.
-  `make index` uses it, so an empty value makes the last step of the quickstart fail with a
-  401.
+- **`AUTH_API_TOKEN`** is a static bearer token for callers that are not browsers,
+  such as scripts. The server does not start without it.
 
 Also set, in the same section:
 
 ```dotenv
-DEV_USER_EMAIL=you@example.com      # who the bearer token acts as, and the default admin
+DEV_USER_EMAIL=you@example.com      # who the bearer token acts as
 AUTH_ALLOWED_EMAILS=you@example.com # who may sign in; see the warning below
-ADMIN_EMAILS=you@example.com        # who may call the admin endpoints
 ```
 
 > **Leaving `AUTH_ALLOWED_EMAILS` empty admits *any* Google account**, gated only by your
@@ -90,20 +88,15 @@ ADMIN_EMAILS=you@example.com        # who may call the admin endpoints
 OPENAI_API_KEY=sk-...
 LLM_MODEL=gpt-4o
 LLM_UTILITY_MODEL=gpt-4o-mini
-EMBEDDING_MODEL=text-embedding-3-small
 ```
 
 **Two keys are in play, and the split is deliberate.** The key in `.env` is the *server's*,
-and it pays only for embeddings — the indexing crawl and the knowledge-base query embedder,
-both of which read the server's shared index. Chat completions run on the **signed-in
+and only `make eval` uses it. Chat completions run on the **signed-in
 user's own key**, which they add in the UI under **Settings**. So a user without a key gets
 a failed run rather than a bill charged to you.
 
-Rough costs: indexing the fixture corpus once is a few cents. A single agent run is a few
+Rough costs: a single agent run is a few
 cents to about twenty. A full 20-case eval pass is roughly **$2**.
-
-> Changing `EMBEDDING_MODEL` after indexing makes the stored vectors incomparable with new
-> ones. If you change it, reindex from scratch.
 
 ---
 
@@ -140,7 +133,7 @@ JIRA_PROJECTS=ATLAS
 > **`JIRA_PROJECTS` is required and the server refuses to start without it.** Because
 > sign-in is open to whoever your consent screen admits, an authenticated stranger must be
 > structurally unable to reach projects outside the demo set. The pin is what guarantees
-> that — it is applied to the agent's searches and to the indexing crawl, not merely
+> that — it is applied to every search the agent makes, not merely
 > checked in the UI. Comma-separate several: `JIRA_PROJECTS=ATLAS,BEACON`.
 
 ---
@@ -273,7 +266,7 @@ GMAIL_QUERY_SCOPE=label:vantage-labs
 > **Required, and the server refuses to start without it.** The demo Gmail account is a
 > real mailbox. Because sign-in is open, an authenticated stranger must be structurally
 > unable to search outside the fixture set — so this filter is ANDed into every Gmail search
-> the agent makes and into the indexing crawl. It is not a UI-level filter that could be
+> the agent makes. It is not a UI-level filter that could be
 > bypassed.
 
 ### Authorize the mailbox once
@@ -365,7 +358,6 @@ make seed-plan             # dry run: shows what seeding WOULD write, writes not
 make seed                  # load the fixture corpus into Jira, Notion, Gmail
 make dev                   # API + workers on :8080
 make web                   # (second terminal) frontend on :3000
-make index                 # (once the server is up) crawl + embed into the knowledge base
 ```
 
 `make seed-plan` first is worth the extra minute: it catches a wrong project key or an
@@ -379,7 +371,7 @@ Then at <http://localhost:3000>:
    trace panel on the right.
 
 Leave **Connections** alone at first. With zero personal connections you are in demo mode,
-investigating the seeded corpus across all three sources plus the knowledge base.
+investigating the seeded corpus across all three sources.
 Connecting your own Jira, Notion, or Gmail switches your runs to *only* your sources —
 never a mix — which is the right behaviour but not the demo.
 
@@ -428,9 +420,6 @@ again and allow the send permission when Google asks.
 
 **Sign-in bounces an address you own** — it is not in `AUTH_ALLOWED_EMAILS`, or not a test
 user on the consent screen. Both lists have to include it.
-
-**`make index` fails with a 401** — `AUTH_API_TOKEN` is empty. It authenticates with that
-token.
 
 **Chat is disabled with no obvious reason** — the signed-in user has no OpenAI key of their
 own. Add it under **Settings**; chat deliberately spends the user's key, not the server's.

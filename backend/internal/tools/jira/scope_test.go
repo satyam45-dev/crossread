@@ -297,7 +297,7 @@ func TestScopedListProjectsReportsOnlyThePinnedProjects(t *testing.T) {
 	]}`
 
 	f := newFakeJira(t, map[string]*route{
-		projectSearchPath: bodyRoute(200, sitePayload),
+		"/rest/api/3/project/search": bodyRoute(200, sitePayload),
 	})
 	tool := f.scopedToolSet("ATLAS", "BEACON")["jira_list_projects"]
 

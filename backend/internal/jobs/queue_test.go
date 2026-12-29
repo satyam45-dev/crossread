@@ -2,7 +2,6 @@ package jobs_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -257,69 +256,5 @@ func TestInsertOnlyQueueStartStop(t *testing.T) {
 func TestNewRequiresPool(t *testing.T) {
 	if _, err := jobs.New(jobs.Config{Logger: discardLogger()}); err == nil {
 		t.Error("jobs.New accepted a nil pool, want an error")
-	}
-}
-
-// EnqueueIndexSource must actually reach River: UniqueOpts is validated at
-// insert time, not by the compiler, so only a real insert proves it.
-func TestEnqueueIndexSourceInsertsAJob(t *testing.T) {
-	pool := testPool(t)
-	ctx := context.Background()
-
-	queue, err := jobs.New(jobs.Config{Pool: pool, Logger: discardLogger()})
-	if err != nil {
-		t.Fatalf("build queue: %v", err)
-	}
-
-	if err := queue.EnqueueIndexSource(ctx, "notion"); err != nil {
-		t.Fatalf("EnqueueIndexSource: %v", err)
-	}
-
-	var kind, queueName, state string
-	var args []byte
-	if err := pool.QueryRow(ctx,
-		`SELECT kind, queue, state, args FROM river_job ORDER BY id DESC LIMIT 1`).
-		Scan(&kind, &queueName, &state, &args); err != nil {
-		t.Fatalf("read river_job: %v", err)
-	}
-	if kind != "index_source" {
-		t.Errorf("kind = %q, want index_source", kind)
-	}
-	if queueName != jobs.IndexSourceQueue {
-		t.Errorf("queue = %q, want %q", queueName, jobs.IndexSourceQueue)
-	}
-	// Decoded: Postgres normalizes jsonb formatting.
-	var decoded jobs.IndexSourceArgs
-	if err := json.Unmarshal(args, &decoded); err != nil {
-		t.Fatalf("decode river_job.args: %v", err)
-	}
-	if decoded.Source != "notion" {
-		t.Errorf("args.source = %q, want notion", decoded.Source)
-	}
-
-	// A second request for a pending source collapses into the first.
-	if err := queue.EnqueueIndexSource(ctx, "notion"); err != nil {
-		t.Fatalf("second EnqueueIndexSource: %v", err)
-	}
-	var notionJobs int
-	if err := pool.QueryRow(ctx,
-		`SELECT count(*) FROM river_job WHERE kind = 'index_source' AND args->>'source' = 'notion'`).
-		Scan(&notionJobs); err != nil {
-		t.Fatalf("count river_job: %v", err)
-	}
-	if notionJobs != 1 {
-		t.Errorf("notion index jobs = %d, want 1 (the duplicate must collapse)", notionJobs)
-	}
-
-	if err := queue.EnqueueIndexSource(ctx, "jira"); err != nil {
-		t.Fatalf("EnqueueIndexSource(jira): %v", err)
-	}
-	var total int
-	if err := pool.QueryRow(ctx,
-		`SELECT count(*) FROM river_job WHERE kind = 'index_source'`).Scan(&total); err != nil {
-		t.Fatalf("count river_job: %v", err)
-	}
-	if total != 2 {
-		t.Errorf("index jobs = %d, want 2 (one per source)", total)
 	}
 }

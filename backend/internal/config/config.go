@@ -21,7 +21,6 @@ const (
 	DefaultFrontendOrigin  = "http://localhost:3000"
 	DefaultLLMModel        = "gpt-4o"
 	DefaultLLMUtilityModel = "gpt-4o-mini"
-	DefaultEmbeddingModel  = "text-embedding-3-small"
 
 	// DefaultMaxIterations bounds one agent investigation, and so its cost.
 	DefaultMaxIterations = 12
@@ -33,13 +32,6 @@ const (
 	// about two-thirds of a 128k window. Past it, the oldest tool observations
 	// are summarized.
 	DefaultContextTokenBudget = 80000
-
-	// DefaultIndexMaxDocuments caps documents read per source per crawl, bounding
-	// crawl time and OpenAI spend.
-	DefaultIndexMaxDocuments = 400
-	// DefaultIndexWorkers is the indexing queue concurrency. Crawls are bound by
-	// upstream rate limits, so parallelism mostly buys 429s.
-	DefaultIndexWorkers = 1
 
 	// DefaultGmailCredentialsPath is the OAuth Desktop client JSON, relative to
 	// the repository root.
@@ -53,9 +45,6 @@ const (
 	// DefaultRunsPerUserPerHour bounds run creation per user. LLM spend is the
 	// user's own, but runs also consume the server's source API quotas.
 	DefaultRunsPerUserPerHour = 30
-	// DefaultIndexRefreshCooldown is the minimum interval between user-triggered
-	// Sources refreshes.
-	DefaultIndexRefreshCooldown = 15 * time.Minute
 	// DefaultActionTTL is how long a proposed write waits for a decision: overnight,
 	// but not long enough to approve stale context.
 	DefaultActionTTL = 24 * time.Hour
@@ -87,8 +76,8 @@ type Config struct {
 	// OAuth redirect URIs are built from it. Empty means APIPublicURL.
 	APIBrowserURL string
 
-	// OpenAIAPIKey funds the server's own OpenAI calls: indexing, knowledge-base
-	// query embeddings and non-BYOK completions (cmd/eval). Optional.
+	// OpenAIAPIKey funds the server's own OpenAI calls: non-BYOK
+	// completions (cmd/eval). Optional.
 	OpenAIAPIKey string
 	// OpenAIBaseURL overrides the OpenAI endpoint. Empty means the SDK default;
 	// tests point it at an httptest server.
@@ -98,8 +87,6 @@ type Config struct {
 	LLMModel string
 	// LLMUtilityModel is the cheaper model used for summarization and grading.
 	LLMUtilityModel string
-	// EmbeddingModel produces the vectors stored in pgvector.
-	EmbeddingModel string
 
 	// MaxIterations caps the agent loop.
 	MaxIterations int
@@ -108,11 +95,6 @@ type Config struct {
 	// ContextTokenBudget caps the estimated transcript size of one agent run
 	// before the oldest observations are compacted into summaries.
 	ContextTokenBudget int
-
-	// IndexMaxDocuments caps documents read per source per indexing run.
-	IndexMaxDocuments int
-	// IndexWorkers is the River worker count on the index_source queue.
-	IndexWorkers int
 
 	// Jira, Notion and Gmail credentials below configure the optional demo
 	// workspace. Each source must be configured whole or not at all
@@ -124,8 +106,7 @@ type Config struct {
 	JiraEmail string
 	// JiraAPIToken authenticates against the Jira REST API.
 	JiraAPIToken string
-	// JiraProjects restricts the agent and the indexing crawl to these project
-	// keys, so signed-in users cannot reach outside them.
+	// JiraProjects restricts the agent to these project keys, so signed-in users cannot reach outside them.
 	JiraProjects []string
 
 	// NotionToken is the internal integration secret.
@@ -177,9 +158,6 @@ type Config struct {
 	// AuthAPIToken is the static bearer token for non-browser callers (required).
 	// It acts as DevUserEmail with admin rights.
 	AuthAPIToken string
-	// AdminEmails lists the session emails allowed to call admin endpoints.
-	// Defaults to [DevUserEmail].
-	AdminEmails []string
 	// DevUserEmail is the operator identity: the user the bearer token acts as
 	// and the default admin email.
 	DevUserEmail string
@@ -190,9 +168,6 @@ type Config struct {
 	// RunsPerUserPerHour caps run creation per user; beyond it POST /api/chat
 	// returns 429.
 	RunsPerUserPerHour int
-	// IndexRefreshCooldown is the minimum interval between user-triggered
-	// Sources refreshes.
-	IndexRefreshCooldown time.Duration
 
 	// ActionTTL is how long a proposed write stays decidable.
 	ActionTTL time.Duration
@@ -238,29 +213,29 @@ func (c *Config) DemoSources() []string {
 // never leak a credential.
 func (c Config) String() string {
 	return fmt.Sprintf("Config{DatabaseURL:%s Host:%s Port:%s FrontendOrigin:%s APIPublicURL:%s APIBrowserURL:%s "+
-		"OpenAIAPIKey:%s OpenAIBaseURL:%s LLMModel:%s LLMUtilityModel:%s EmbeddingModel:%s "+
-		"MaxIterations:%d AgentRunWorkers:%d ContextTokenBudget:%d IndexMaxDocuments:%d IndexWorkers:%d "+
+		"OpenAIAPIKey:%s OpenAIBaseURL:%s LLMModel:%s LLMUtilityModel:%s "+
+		"MaxIterations:%d AgentRunWorkers:%d ContextTokenBudget:%d "+
 		"JiraBaseURL:%s JiraEmail:%s JiraAPIToken:%s "+
 		"JiraProjects:%s NotionToken:%s NotionParentPageID:%s "+
 		"GmailCredentialsPath:%s GmailTokenPath:%s GmailTokenJSON:%s GmailQueryScope:%s "+
 		"GoogleOAuthClientID:%s GoogleOAuthClientSecret:%s AuthAllowedEmails:%s "+
 		"NotionOAuthClientID:%s NotionOAuthClientSecret:%s AtlassianOAuthClientID:%s AtlassianOAuthClientSecret:%s "+
 		"SMTPAddr:%s SMTPUsername:%s SMTPPassword:%s SMTPFrom:%s BrevoAPIKey:%s "+
-		"AuthAPIToken:%s AdminEmails:%s DevUserEmail:%s LLMKeyEncryptionSecret:%s "+
-		"RunsPerUserPerHour:%d IndexRefreshCooldown:%s "+
+		"AuthAPIToken:%s DevUserEmail:%s LLMKeyEncryptionSecret:%s "+
+		"RunsPerUserPerHour:%d "+
 		"ActionTTL:%s WritesPerUserPerHour:%d WriteActionWorkers:%d GmailSendAllowedDomains:%s "+
 		"DemoJira:%t DemoNotion:%t DemoGmail:%t}",
 		redactDSN(c.DatabaseURL), c.Host, c.Port, c.FrontendOrigin, c.APIPublicURL, c.APIBrowserURL,
-		redact(c.OpenAIAPIKey), c.OpenAIBaseURL, c.LLMModel, c.LLMUtilityModel, c.EmbeddingModel,
-		c.MaxIterations, c.AgentRunWorkers, c.ContextTokenBudget, c.IndexMaxDocuments, c.IndexWorkers,
+		redact(c.OpenAIAPIKey), c.OpenAIBaseURL, c.LLMModel, c.LLMUtilityModel,
+		c.MaxIterations, c.AgentRunWorkers, c.ContextTokenBudget,
 		c.JiraBaseURL, c.JiraEmail, redact(c.JiraAPIToken),
 		strings.Join(c.JiraProjects, ","), redact(c.NotionToken), c.NotionParentPageID,
 		c.GmailCredentialsPath, c.GmailTokenPath, redact(c.GmailTokenJSON), c.GmailQueryScope,
 		c.GoogleOAuthClientID, redact(c.GoogleOAuthClientSecret), strings.Join(c.AuthAllowedEmails, ","),
 		c.NotionOAuthClientID, redact(c.NotionOAuthClientSecret), c.AtlassianOAuthClientID, redact(c.AtlassianOAuthClientSecret),
 		c.SMTPAddr, c.SMTPUsername, redact(c.SMTPPassword), c.SMTPFrom, redact(c.BrevoAPIKey),
-		redact(c.AuthAPIToken), strings.Join(c.AdminEmails, ","), c.DevUserEmail, redact(c.LLMKeyEncryptionSecret),
-		c.RunsPerUserPerHour, c.IndexRefreshCooldown,
+		redact(c.AuthAPIToken), c.DevUserEmail, redact(c.LLMKeyEncryptionSecret),
+		c.RunsPerUserPerHour,
 		c.ActionTTL, c.WritesPerUserPerHour, c.WriteActionWorkers,
 		strings.Join(c.GmailSendAllowedDomains, ","),
 		c.DemoJira, c.DemoNotion, c.DemoGmail)
@@ -305,14 +280,10 @@ func Load() (*Config, error) {
 		OpenAIBaseURL:   os.Getenv("OPENAI_BASE_URL"),
 		LLMModel:        envOr("LLM_MODEL", DefaultLLMModel),
 		LLMUtilityModel: envOr("LLM_UTILITY_MODEL", DefaultLLMUtilityModel),
-		EmbeddingModel:  envOr("EMBEDDING_MODEL", DefaultEmbeddingModel),
 
 		MaxIterations:      envInt("MAX_ITERATIONS", DefaultMaxIterations),
 		AgentRunWorkers:    envInt("AGENT_RUN_WORKERS", DefaultAgentRunWorkers),
 		ContextTokenBudget: envInt("CONTEXT_TOKEN_BUDGET", DefaultContextTokenBudget),
-
-		IndexMaxDocuments: envInt("INDEX_MAX_DOCUMENTS", DefaultIndexMaxDocuments),
-		IndexWorkers:      envInt("INDEX_WORKERS", DefaultIndexWorkers),
 
 		JiraBaseURL:  strings.TrimRight(os.Getenv("JIRA_BASE_URL"), "/"),
 		JiraEmail:    os.Getenv("JIRA_EMAIL"),
@@ -340,19 +311,14 @@ func Load() (*Config, error) {
 		SMTPPassword:               strings.TrimSpace(os.Getenv("SMTP_PASSWORD")),
 		SMTPFrom:                   strings.TrimSpace(os.Getenv("SMTP_FROM")),
 		BrevoAPIKey:                strings.TrimSpace(os.Getenv("BREVO_API_KEY")),
-		AdminEmails:                envList("ADMIN_EMAILS"),
 		DevUserEmail:               envOr("DEV_USER_EMAIL", DefaultDevUserEmail),
 		LLMKeyEncryptionSecret:     strings.TrimSpace(os.Getenv("LLM_KEY_ENCRYPTION_SECRET")),
 		RunsPerUserPerHour:         envInt("RUNS_PER_USER_PER_HOUR", DefaultRunsPerUserPerHour),
-		IndexRefreshCooldown:       envDuration("INDEX_REFRESH_COOLDOWN", DefaultIndexRefreshCooldown),
 
 		ActionTTL:               envDuration("ACTION_TTL", DefaultActionTTL),
 		WritesPerUserPerHour:    envInt("WRITES_PER_USER_PER_HOUR", DefaultWritesPerUserPerHour),
 		WriteActionWorkers:      envInt("WRITE_ACTION_WORKERS", DefaultWriteActionWorkers),
 		GmailSendAllowedDomains: envList("GMAIL_SEND_ALLOWED_DOMAINS"),
-	}
-	if len(cfg.AdminEmails) == 0 {
-		cfg.AdminEmails = []string{cfg.DevUserEmail}
 	}
 
 	// Resolve which demo sources exist first; later checks depend on it. Gmail is
@@ -378,8 +344,8 @@ func Load() (*Config, error) {
 	if cfg.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
 	}
-	// OPENAI_API_KEY is never required: it only funds embeddings, and app.Build
-	// drops the indexer and knowledge-base tool without it.
+	// OPENAI_API_KEY is never required: it only funds cmd/eval, which
+	// checks for it in app.Build.
 
 	if cfg.GoogleOAuthClientID == "" {
 		missing = append(missing, "GOOGLE_OAUTH_CLIENT_ID")

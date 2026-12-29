@@ -313,3 +313,11 @@ func (c *Client) fetchBlocksBudgeted(ctx context.Context, blockID string, depth 
 
 	return collected, truncated, nil
 }
+
+// pageURL falls back to the canonical URL form when search omits it.
+func pageURL(p page) string {
+	if p.URL != "" {
+		return p.URL
+	}
+	return "https://www.notion.so/" + url.PathEscape(strings.ReplaceAll(p.ID, "-", ""))
+}

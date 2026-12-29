@@ -61,7 +61,6 @@ const signedInUser: Me = {
 const freshAccount = (): ConnectionsInfo => ({
   mode: "none",
   demo_available: false,
-  indexing_available: false,
   use_demo_workspace: false,
   sources: {
     jira: { status: "absent", writes_enabled: false },

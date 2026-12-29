@@ -39,7 +39,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
 const demoInfo = (): ConnectionsInfo => ({
   mode: "none",
   demo_available: true,
-  indexing_available: true,
   use_demo_workspace: false,
   sources: {
     jira: { status: "absent", writes_enabled: false },
@@ -52,7 +51,6 @@ const demoInfo = (): ConnectionsInfo => ({
 const jiraConnectedInfo = (): ConnectionsInfo => ({
   mode: "user",
   demo_available: true,
-  indexing_available: true,
   use_demo_workspace: false,
   sources: {
     jira: {
@@ -74,7 +72,6 @@ const jiraConnectedInfo = (): ConnectionsInfo => ({
 const gmailConnectedInfo = (): ConnectionsInfo => ({
   mode: "user",
   demo_available: true,
-  indexing_available: true,
   use_demo_workspace: false,
   sources: {
     jira: { status: "absent", writes_enabled: false },
@@ -91,7 +88,6 @@ const gmailConnectedInfo = (): ConnectionsInfo => ({
 const gmailErroredInfo = (): ConnectionsInfo => ({
   mode: "user",
   demo_available: true,
-  indexing_available: true,
   use_demo_workspace: false,
   sources: {
     jira: { status: "absent", writes_enabled: false },
@@ -197,7 +193,6 @@ describe("ConnectionsPage states", () => {
     api.getConnections.mockResolvedValue({
       ...demoInfo(),
       demo_available: false,
-      indexing_available: false,
     });
     render(<ConnectionsPage />);
 
@@ -216,7 +211,6 @@ describe("ConnectionsPage states", () => {
     api.getConnections.mockResolvedValue({
       ...demoInfo(),
       demo_available: true,
-      indexing_available: true,
       demo_sources: ["jira", "notion"],
     });
     render(<ConnectionsPage />);
@@ -232,7 +226,6 @@ describe("ConnectionsPage states", () => {
     api.getConnections.mockResolvedValue({
       ...jiraConnectedInfo(),
       demo_available: false,
-      indexing_available: false,
     });
     render(<ConnectionsPage />);
 

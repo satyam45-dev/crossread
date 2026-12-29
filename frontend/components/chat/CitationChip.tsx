@@ -14,13 +14,12 @@ import {
 } from "@/components/ui/popover";
 import type { TraceEvidence } from "@/lib/types";
 
-const SOURCE_LABEL: Record<string, string> = { jira: "Jira", notion: "Notion", gmail: "Gmail", knowledge_base: "Knowledge base" };
+const SOURCE_LABEL: Record<string, string> = { jira: "Jira", notion: "Notion", gmail: "Gmail" };
 
 const sourceIcons: Record<string, ComponentType<{ className?: string }>> = {
   jira: SquareKanban,
   notion: FileText,
   gmail: Mail,
-  knowledge_base: BookOpen,
 };
 
 export function CitationChip({

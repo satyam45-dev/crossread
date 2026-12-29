@@ -34,13 +34,6 @@ type DB interface {
 type Enqueuer interface {
 	EnqueueAgentRun(ctx context.Context, tx pgx.Tx, runID uuid.UUID) error
 
-	// EnqueueIndexSource queues a reindex of one source.
-	EnqueueIndexSource(ctx context.Context, source string) error
-
-	// NewestFinalizedIndexJob reports when the latest index job finished; it drives
-	// the Sources refresh cooldown.
-	NewestFinalizedIndexJob(ctx context.Context) (finishedAt time.Time, ok bool, err error)
-
 	// EnqueueExecuteWrite queues an approved write. The job must only become
 	// visible once the approval commits, or a rolled-back approval could still send.
 	EnqueueExecuteWrite(ctx context.Context, tx pgx.Tx, actionID uuid.UUID) error
@@ -58,8 +51,6 @@ type Deps struct {
 	Enqueuer Enqueuer
 	// Model is the model name recorded on runs.
 	Model string
-	// IndexSources are the sources POST /api/admin/index accepts; empty disables it.
-	IndexSources []string
 	// FrontendOrigin is the one origin CORS admits; empty sends no CORS headers.
 	FrontendOrigin string
 	// Logger receives request and handler logs.
@@ -78,14 +69,10 @@ type Deps struct {
 	BearerEmail string
 	// AllowedEmails, when non-empty, restricts sign-in to these (lowercase) addresses.
 	AllowedEmails []string
-	// AdminEmails are the session emails admitted to admin endpoints.
-	AdminEmails []string
 	// RunsPerUserPerHour caps run creation per user; 0 disables the limit.
 	RunsPerUserPerHour int
 	// ActionTTL is how long a proposed write stays decidable; zero disables expiry.
 	ActionTTL time.Duration
-	// IndexRefreshCooldown is the minimum gap between user-triggered refreshes.
-	IndexRefreshCooldown time.Duration
 	// OpenAIBaseURL overrides the key validation endpoint (tests).
 	OpenAIBaseURL string
 
@@ -143,9 +130,8 @@ func NewRouter(deps Deps) http.Handler {
 	r.Get("/healthz", s.handleHealthz)
 	r.Route("/api", func(r chi.Router) {
 		// Subrouter middleware, not a group: preflight OPTIONS match no route, so only
-		// r.Use sees them. /admin/index gets no CORS grant: there is no admin UI, and a
-		// grant would let any dev server on the allowed origin queue paid crawls.
-		r.Use(corsMiddleware(deps.FrontendOrigin, "/api/admin/index"))
+		// r.Use sees them.
+		r.Use(corsMiddleware(deps.FrontendOrigin))
 		// Auth after CORS: preflights carry no cookies.
 		r.Use(s.requireAuth)
 		r.Get("/auth/google/login", s.handleGoogleLogin)
@@ -181,10 +167,6 @@ func NewRouter(deps Deps) http.Handler {
 		r.Post("/actions/{id}/approve", s.handleApproveAction)
 		r.Post("/actions/{id}/reject", s.handleRejectAction)
 		r.Put("/connections/{source}/writes", s.handlePutConnectionWrites)
-		r.Get("/documents", s.handleListDocuments)
-		r.Get("/documents/{id}", s.handleGetDocument)
-		r.Post("/documents/refresh", s.handleRefreshDocuments)
-		r.Post("/admin/index", s.handleAdminIndex)
 	})
 	return r
 }

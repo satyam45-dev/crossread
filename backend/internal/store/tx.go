@@ -9,7 +9,7 @@ import (
 
 // Beginner is the subset of *pgxpool.Pool needed to open a transaction.
 //
-// Declared here rather than in each caller so the agent loop and the indexer
+// Declared here rather than in each caller so the agent loop and the eval runner
 // depend on the same two-line contract, and so a test can substitute a pool that
 // fails to begin.
 type Beginner interface {
@@ -28,7 +28,7 @@ type Beginner interface {
 // abandoned transaction into a connection churn.
 //
 // Callers use short transactions rather than one spanning a whole operation: a
-// transaction held across an LLM or embedding call pins a pool connection for
+// transaction held across an LLM call pins a pool connection for
 // the length of that network round trip.
 func WithTx(ctx context.Context, db Beginner, fn func(q Querier) error) error {
 	tx, err := db.Begin(ctx)

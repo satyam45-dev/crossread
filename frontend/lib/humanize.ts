@@ -15,11 +15,3 @@ export function humanizeDate(iso: string | null): string {
   if (days < 30) return `${days}d ago`;
   return new Date(iso).toLocaleDateString();
 }
-
-// formatCountdown renders a cooldown's remaining seconds as m:ss.
-export function formatCountdown(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const minutes = Math.floor(s / 60);
-  const rest = s % 60;
-  return `${minutes}:${String(rest).padStart(2, "0")}`;
-}

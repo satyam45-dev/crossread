@@ -41,10 +41,6 @@ type stubEnqueuer struct {
 	// writes and resumed record the actions and runs queued by approval tests.
 	writes  []uuid.UUID
 	resumed []uuid.UUID
-
-	// lastIndexFinishedAt configures NewestFinalizedIndexJob; the zero value
-	// means no index job has ever finished (no cooldown).
-	lastIndexFinishedAt time.Time
 }
 
 var _ api.Enqueuer = (*stubEnqueuer)(nil)
@@ -85,20 +81,6 @@ func (s *stubEnqueuer) queuedResumes() []uuid.UUID {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]uuid.UUID(nil), s.resumed...)
-}
-
-// EnqueueIndexSource records a queued reindex.
-func (s *stubEnqueuer) EnqueueIndexSource(_ context.Context, source string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.indexed = append(s.indexed, source)
-	return s.err
-}
-
-func (s *stubEnqueuer) NewestFinalizedIndexJob(_ context.Context) (time.Time, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.lastIndexFinishedAt, !s.lastIndexFinishedAt.IsZero(), nil
 }
 
 func (s *stubEnqueuer) callCount() int {

@@ -547,10 +547,7 @@ func TestAPIRejectsAnonymousRequests(t *testing.T) {
 		{http.MethodGet, "/api/conversations"},
 		{http.MethodGet, "/api/auth/me"},
 		{http.MethodPost, "/api/chat"},
-		{http.MethodGet, "/api/documents"},
-		{http.MethodPost, "/api/documents/refresh"},
 		{http.MethodGet, "/api/settings/llm-key"},
-		{http.MethodPost, "/api/admin/index"},
 	}
 	for _, tt := range paths {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {

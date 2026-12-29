@@ -122,11 +122,6 @@ func (p *fakeProvider) GenerateStructured(_ context.Context, req llm.Request, sc
 	})
 }
 
-func (p *fakeProvider) Embed(_ context.Context, _ []string) ([][]float32, error) {
-	p.t.Error("fakeProvider: Embed called; the agent loop must not embed")
-	return nil, errors.New("fakeProvider: Embed is not scripted")
-}
-
 // respond hands back the next scripted step. An exhausted script fails the test:
 // the loop made a call the test did not predict.
 func (p *fakeProvider) respond(call recordedCall) (llm.Response, error) {

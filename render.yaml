@@ -3,9 +3,8 @@
 # The frontend is not here: it goes to Vercel, which is where a Next.js app
 # belongs. This file is the Go binary and nothing else.
 #
-# Postgres is not here either. Render's own Postgres has no pgvector on the free
-# tier, and Crossread keeps its vectors in the same database as everything else by
-# design — so the database is Neon, supplied through DATABASE_URL.
+# Postgres is not here either: the database is Neon, supplied through
+# DATABASE_URL.
 #
 # Every secret is marked `sync: false`, which means Render prompts for it rather
 # than reading it from this file. Nothing in here is a credential, so it is safe
@@ -41,17 +40,14 @@ services:
         sync: false
 
       # --- data ----------------------------------------------------------
-      # Neon, with pgvector enabled and both migration sets applied. Use the
+      # Neon, with both migration sets applied. Use the
       # pooled connection string and keep sslmode=require.
       - key: DATABASE_URL
         sync: false
 
       # --- model ---------------------------------------------------------
-      # Optional. Funds the server's own embedding work — the indexing crawl
-      # and the knowledge-base query embedder — and nothing else: every
-      # investigation runs on its owner's own key. Leave it blank and indexing
-      # is disabled with a line in the startup log; the rest of the product,
-      # including the demo's live source tools, works unchanged.
+      # Optional. Used only by `make eval`; every investigation runs on its
+      # owner's own key, so a deployment can leave this blank.
       - key: OPENAI_API_KEY
         sync: false
 

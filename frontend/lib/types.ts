@@ -94,57 +94,9 @@ export interface ConnectionsInfo {
   demo_sources?: SourceName[];
   // Sources connected via OAuth button rather than a pasted token.
   one_click?: Partial<Record<SourceName, boolean>>;
-  // Whether there is an indexed corpus. Differs from demo_available when the
-  // server has no embedding key. Gates the Sources view.
-  indexing_available: boolean;
 }
-
-// ---- Sources (backend/internal/api/documents.go) ----
 
 export type SourceName = "jira" | "notion" | "gmail";
-
-// Query half of GET /api/documents.
-export interface DocumentsQuery {
-  source?: SourceName;
-  q?: string;
-  limit?: number;
-  offset?: number;
-}
-
-// documentRow
-export interface DocumentRow {
-  id: string;
-  source: SourceName;
-  title: string;
-  url: string;
-  snippet: string;
-  source_timestamp: string | null;
-}
-
-// documentsResponse
-export interface DocumentsResponse {
-  documents: DocumentRow[];
-  counts: Record<string, number>;
-  last_indexed: Record<string, string>;
-  last_refreshed: string | null;
-}
-
-// documentDetail
-export interface DocumentDetail {
-  id: string;
-  source: SourceName;
-  external_id: string;
-  title: string;
-  url: string;
-  content: string;
-  source_timestamp: string | null;
-  updated_at: string;
-}
-
-// refreshResponse
-export interface RefreshResponse {
-  queued: string[];
-}
 
 // ---- Trace (backend/internal/agent/trace.go) ----
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -215,71 +214,6 @@ func TestPutConnectionsModeRefusesADemoThatDoesNotExist(t *testing.T) {
 
 		if rec := putJSON(t, h, "/api/connections/mode", `{"use_demo_workspace":false}`); rec.Code != http.StatusOK {
 			t.Fatalf("PUT mode off = %d, want 200 (body %q)", rec.Code, rec.Body.String())
-		}
-	})
-}
-
-// indexing_available needs a demo and the server's OpenAI key; demo without the key
-// reports demo_available true and indexing_available false.
-func TestGetConnectionsReportsIndexingSeparatelyFromTheDemo(t *testing.T) {
-	newRouter := func(t *testing.T, pool *pgxpool.Pool, indexSources []string, demoSources ...string) http.Handler {
-		t.Helper()
-		cipher, err := keys.NewCipher(testKeyEncryptionSecret)
-		if err != nil {
-			t.Fatalf("build cipher: %v", err)
-		}
-		return api.NewRouter(withTestAuth(api.Deps{
-			DB:           pool,
-			Enqueuer:     &stubEnqueuer{},
-			Model:        testModel,
-			Logger:       discardLogger(),
-			Keys:         newTestKeysService(t, pool),
-			Connections:  connections.NewService(pool, cipher, demoSources...),
-			IndexSources: indexSources,
-		}))
-	}
-
-	read := func(t *testing.T, h http.Handler) (demo, indexing bool) {
-		t.Helper()
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, localRequest(http.MethodGet, "/api/connections", nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET /api/connections = %d (body %q)", rec.Code, rec.Body.String())
-		}
-		var body struct {
-			DemoAvailable     bool `json:"demo_available"`
-			IndexingAvailable bool `json:"indexing_available"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("decode %q: %v", rec.Body.String(), err)
-		}
-		return body.DemoAvailable, body.IndexingAvailable
-	}
-
-	t.Run("a demo with an index reports both", func(t *testing.T) {
-		pool := testPool(t)
-		demo, indexing := read(t, newRouter(t, pool, []string{"jira"}, "jira"))
-		if !demo || !indexing {
-			t.Errorf("demo_available = %v, indexing_available = %v, want both true", demo, indexing)
-		}
-	})
-
-	t.Run("a demo with no server key has no index", func(t *testing.T) {
-		pool := testPool(t)
-		demo, indexing := read(t, newRouter(t, pool, nil, "jira"))
-		if !demo {
-			t.Error("demo_available = false, want true — the demo sources are configured")
-		}
-		if indexing {
-			t.Error("indexing_available = true, want false — there is no corpus to browse")
-		}
-	})
-
-	t.Run("no demo workspace has neither", func(t *testing.T) {
-		pool := testPool(t)
-		demo, indexing := read(t, newRouter(t, pool, nil))
-		if demo || indexing {
-			t.Errorf("demo_available = %v, indexing_available = %v, want both false", demo, indexing)
 		}
 	})
 }

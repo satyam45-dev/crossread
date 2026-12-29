@@ -49,24 +49,17 @@ func hostCheck(logger *slog.Logger, extra string) func(http.Handler) http.Handle
 	}
 }
 
-// corsMiddleware grants CORS to the one configured frontend origin; exemptPaths
-// get 204 with no allow headers, i.e. refused. Hand-rolled because the policy is
-// a single exact origin. Also set on GETs: EventSource doesn't preflight but still
-// needs Access-Control-Allow-Origin.
-func corsMiddleware(allowedOrigin string, exemptPaths ...string) func(http.Handler) http.Handler {
-	exempt := make(map[string]struct{}, len(exemptPaths))
-	for _, p := range exemptPaths {
-		exempt[p] = struct{}{}
-	}
+// corsMiddleware grants CORS to the one configured frontend origin.
+// Hand-rolled because the policy is a single exact origin. Also set on GETs:
+// EventSource doesn't preflight but still needs Access-Control-Allow-Origin.
+func corsMiddleware(allowedOrigin string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Vary always, so caches don't serve one origin's response to another.
 			w.Header().Add("Vary", "Origin")
 
-			_, isExempt := exempt[r.URL.Path]
-
 			// Empty FrontendOrigin means no CORS; otherwise no-Origin requests match "".
-			if !isExempt && allowedOrigin != "" && r.Header.Get("Origin") == allowedOrigin {
+			if allowedOrigin != "" && r.Header.Get("Origin") == allowedOrigin {
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", allowedOrigin)
 				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")

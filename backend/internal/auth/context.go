@@ -12,8 +12,6 @@ type User struct {
 	Email     string
 	Name      string
 	AvatarURL string
-	// IsAdmin is true for the bearer token and for sessions in ADMIN_EMAILS.
-	IsAdmin bool
 	// Machine is true for the static operator token. Write approvals require a
 	// human, so decision endpoints reject machine principals even when admin.
 	Machine bool

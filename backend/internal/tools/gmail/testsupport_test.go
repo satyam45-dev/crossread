@@ -60,12 +60,6 @@ func fixtureRoute(names ...string) *route {
 	return r
 }
 
-// sequenceRoute serves an explicit response sequence, e.g. pagination or a
-// failure then a retry.
-func sequenceRoute(responses ...response) *route {
-	return &route{responses: responses}
-}
-
 func bodyRoute(status int, body string) *route {
 	return &route{responses: []response{{status: status, body: body}}}
 }

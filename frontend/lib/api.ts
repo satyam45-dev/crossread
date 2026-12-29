@@ -7,13 +7,9 @@ import type {
   ConnectionsInfo,
   ConnectionSourceStatus,
   Conversation,
-  DocumentDetail,
-  DocumentsQuery,
-  DocumentsResponse,
   LLMKeyInfo,
   Me,
   Message,
-  RefreshResponse,
   RunResponse,
   SourceName,
   Trace,
@@ -331,32 +327,5 @@ export function rejectAction(id: string, reason: string): Promise<AgentAction> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reason }),
-  });
-}
-
-// GET /api/documents
-export function listDocuments(
-  query: DocumentsQuery = {},
-): Promise<DocumentsResponse> {
-  const params = new URLSearchParams();
-  if (query.source) params.set("source", query.source);
-  if (query.q) params.set("q", query.q);
-  if (query.limit !== undefined) params.set("limit", String(query.limit));
-  if (query.offset !== undefined) params.set("offset", String(query.offset));
-  const qs = params.toString();
-  return request<DocumentsResponse>(`/api/documents${qs ? `?${qs}` : ""}`);
-}
-
-// GET /api/documents/{id}
-export function getDocument(id: string): Promise<DocumentDetail> {
-  return request<DocumentDetail>(`/api/documents/${id}`);
-}
-
-// POST /api/documents/refresh; a 429 carries retryAfterSeconds.
-export function refreshDocuments(): Promise<RefreshResponse> {
-  return request<RefreshResponse>("/api/documents/refresh", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: "{}",
   });
 }

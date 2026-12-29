@@ -5,7 +5,7 @@ import { ArrowRight, Cpu, Database, PanelsTopLeft } from "lucide-react";
 const LAYERS = [
   { name: "Next.js", icon: PanelsTopLeft, detail: "The chat, the live trace and the approval queue.", parts: ["chat", "trace", "approvals"] },
   { name: "Go binary", icon: Cpu, detail: "The API, the queue workers and the agent loop. No agent framework.", parts: ["api", "workers", "agent loop"] },
-  { name: "Postgres", icon: Database, detail: "Rows, vectors and the job queue, in one database.", parts: ["rows", "pgvector", "river queue"] },
+  { name: "Postgres", icon: Database, detail: "Your chats, every step of every run, and the job queue.", parts: ["chats", "run events", "river queue"] },
 ];
 
 export default function ArchStack() {

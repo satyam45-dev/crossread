@@ -499,8 +499,7 @@ export default function ConnectionsPage() {
                 <p>
                   Questions run against{" "}
                   <span className="font-medium">your connected sources</span>{" "}
-                  only — demo data and the demo knowledge base are never mixed
-                  in.
+                  only — demo data is never mixed in.
                 </p>
               )}
               {/* Only where a demo workspace exists. */}

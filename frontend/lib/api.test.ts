@@ -6,7 +6,6 @@ import {
   ApiRequestError,
   getMe,
   listConversations,
-  refreshDocuments,
   sendChat,
   setAuthRouting,
   type AuthRouting,
@@ -145,20 +144,20 @@ describe("error surface", () => {
       "fetch",
       vi.fn(async () =>
         jsonResponse(429, {
-          error: "refresh_cooldown",
+          error: "rate_limited",
           retry_after_seconds: 540,
         }),
       ),
     );
     const routing = installRouting();
     try {
-      await refreshDocuments();
+      await listConversations();
       expect.unreachable("a 429 must reject");
     } catch (err) {
       expect(err).toBeInstanceOf(ApiRequestError);
       const apiErr = err as ApiRequestError;
       expect(apiErr.status).toBe(429);
-      expect(apiErr.message).toBe("refresh_cooldown");
+      expect(apiErr.message).toBe("rate_limited");
       expect(apiErr.retryAfterSeconds).toBe(540);
     } finally {
       routing.restore();

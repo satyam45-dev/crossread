@@ -17,7 +17,6 @@ import (
 const (
 	fakeAPIKey       = "sk-test-123"
 	fakeDefaultModel = "gpt-4o"
-	fakeEmbedModel   = "text-embedding-3-small"
 )
 
 // capturedRequest is the wire body, decoded loosely to assert on raw JSON, not SDK types.
@@ -26,7 +25,6 @@ type capturedRequest struct {
 	MaxTokens *int64            `json:"max_tokens"`
 	Messages  []capturedMessage `json:"messages"`
 	Tools     []capturedTool    `json:"tools"`
-	Input     []string          `json:"input"`
 }
 
 type capturedMessage struct {
@@ -108,10 +106,9 @@ func newFakeProvider(t *testing.T, status int, body string) (*llm.OpenAI, *recor
 	t.Cleanup(srv.Close)
 
 	p := llm.NewOpenAI(llm.OpenAIConfig{
-		APIKey:         fakeAPIKey,
-		BaseURL:        srv.URL + "/",
-		DefaultModel:   fakeDefaultModel,
-		EmbeddingModel: fakeEmbedModel,
+		APIKey:       fakeAPIKey,
+		BaseURL:      srv.URL + "/",
+		DefaultModel: fakeDefaultModel,
 	})
 	return p, rec
 }
@@ -388,63 +385,6 @@ func TestOpenAIGenerateSendsToolResultTurn(t *testing.T) {
 	if c := toolMsg.textContent(t); c != "3 issues" {
 		t.Errorf("tool content = %q, want %q", c, "3 issues")
 	}
-}
-
-// Embed returns vectors in input order even when the API shuffles them.
-func TestOpenAIEmbed(t *testing.T) {
-	body, _ := json.Marshal(map[string]any{
-		"object": "list",
-		"model":  fakeEmbedModel,
-		"data": []any{
-			map[string]any{"object": "embedding", "index": 1, "embedding": []float64{0.3, 0.4}},
-			map[string]any{"object": "embedding", "index": 0, "embedding": []float64{0.1, 0.2}},
-		},
-		"usage": map[string]any{"prompt_tokens": 4, "total_tokens": 4},
-	})
-
-	p, rec := newFakeProvider(t, http.StatusOK, string(body))
-
-	got, err := p.Embed(context.Background(), []string{"alpha", "beta"})
-	if err != nil {
-		t.Fatalf("Embed() error = %v", err)
-	}
-	want := [][]float32{{0.1, 0.2}, {0.3, 0.4}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("Embed() = %v, want %v", got, want)
-	}
-	if rec.path != "/embeddings" {
-		t.Errorf("path = %q, want /embeddings", rec.path)
-	}
-	if !reflect.DeepEqual(rec.request.Input, []string{"alpha", "beta"}) {
-		t.Errorf("input = %v, want [alpha beta]", rec.request.Input)
-	}
-	if rec.request.Model != fakeEmbedModel {
-		t.Errorf("model = %q, want %q", rec.request.Model, fakeEmbedModel)
-	}
-}
-
-func TestOpenAIEmbedEdgeCases(t *testing.T) {
-	t.Run("no texts makes no call", func(t *testing.T) {
-		p, rec := newFakeProvider(t, http.StatusOK, `{}`)
-		got, err := p.Embed(context.Background(), nil)
-		if err != nil {
-			t.Fatalf("Embed() error = %v", err)
-		}
-		if len(got) != 0 {
-			t.Errorf("Embed() = %v, want empty", got)
-		}
-		if rec.calls != 0 {
-			t.Errorf("made %d HTTP calls, want 0", rec.calls)
-		}
-	})
-
-	t.Run("vector count mismatch is an error", func(t *testing.T) {
-		body := `{"object":"list","model":"m","data":[{"object":"embedding","index":0,"embedding":[0.1]}]}`
-		p, _ := newFakeProvider(t, http.StatusOK, body)
-		if _, err := p.Embed(context.Background(), []string{"a", "b"}); err == nil {
-			t.Fatal("expected error for 1 vector / 2 inputs, got nil")
-		}
-	})
 }
 
 // An empty BaseURL must default to the public API.

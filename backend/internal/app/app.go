@@ -1,5 +1,5 @@
 // Package app assembles the object graph shared by every command that runs the
-// real agent: LLM provider, source clients, RAG indexer, tool registry and
+// real agent: LLM provider, source clients, tool registry and
 // orchestrator. cmd/server and cmd/eval share it so both measure the same agent.
 package app
 
@@ -19,7 +19,6 @@ import (
 	"cortex/internal/connections"
 	"cortex/internal/keys"
 	"cortex/internal/llm"
-	"cortex/internal/rag"
 	"cortex/internal/tools"
 	"cortex/internal/tools/gmail"
 	"cortex/internal/tools/jira"
@@ -40,18 +39,17 @@ type Options struct {
 //
 // The demo-workspace fields (JiraClient, NotionClient, GmailClient, Registry)
 // are nil when their source is not configured; that is a supported deployment.
-// Provider and Indexer are nil without OPENAI_API_KEY.
+// Provider is nil without OPENAI_API_KEY.
 type Deps struct {
 	Pool *pgxpool.Pool
-	// Provider is the server's own LLM client, used for embeddings and by
-	// non-BYOK processes. Nil when OPENAI_API_KEY is unset.
+	// Provider is the server's own LLM client, used only by non-BYOK processes
+	// (cmd/eval). Nil when OPENAI_API_KEY is unset.
 	Provider     llm.Provider
 	Keys         *keys.Service
 	Connections  *connections.Service
 	JiraClient   *jira.Client
 	NotionClient *notion.Client
 	GmailClient  *gmail.Client
-	Indexer      *rag.Indexer
 	Registry     *tools.Registry
 	Orchestrator *agent.Orchestrator
 	// ConnectionBuilder builds per-user tool and writer registries, so a write
@@ -89,16 +87,15 @@ func build(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, logger *
 	}
 	logger.Info("connected to database")
 
-	// The server's provider pays only for embeddings; nil without a server key.
+	// The server's provider pays only for cmd/eval; nil without a server key.
 	// Declared as the interface so "no key" is a testable nil (a typed nil
 	// *llm.OpenAI in an interface would not be).
 	var provider llm.Provider
 	if cfg.OpenAIAPIKey != "" {
 		provider = llm.NewOpenAI(llm.OpenAIConfig{
-			APIKey:         cfg.OpenAIAPIKey,
-			BaseURL:        cfg.OpenAIBaseURL,
-			DefaultModel:   cfg.LLMModel,
-			EmbeddingModel: cfg.EmbeddingModel,
+			APIKey:       cfg.OpenAIAPIKey,
+			BaseURL:      cfg.OpenAIBaseURL,
+			DefaultModel: cfg.LLMModel,
 		})
 	}
 
@@ -140,45 +137,8 @@ func build(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, logger *
 		}
 	}
 
-	// Index the same clients the tools use, so the index matches what the agent
-	// reads live and the Gmail crawl honours GMAIL_QUERY_SCOPE.
-	var indexSources []tools.DocumentSource
-	if jiraClient != nil {
-		indexSources = append(indexSources, jira.NewSource(jiraClient, cfg.IndexMaxDocuments, cfg.JiraProjects, logger))
-	}
-	if notionClient != nil {
-		indexSources = append(indexSources, notion.NewSource(notionClient, cfg.IndexMaxDocuments, logger))
-	}
-	if gmailClient != nil {
-		indexSources = append(indexSources, gmail.NewSource(gmailClient, cfg.IndexMaxDocuments, logger))
-	}
-
-	// No indexer without demo sources (rag.New refuses an empty list) or without
-	// the server key. The server then registers no indexing worker.
-	var indexer *rag.Indexer
-	switch {
-	case len(indexSources) > 0 && provider == nil:
-		logger.Warn("indexing disabled: OPENAI_API_KEY is not set, so the demo corpus cannot be " +
-			"embedded — the demo's live source tools still work, but search_knowledge_base is not registered")
-	case len(indexSources) > 0:
-		indexer, err = rag.New(rag.Config{
-			DB:           pool,
-			Embedder:     provider,
-			Sources:      indexSources,
-			MaxDocuments: cfg.IndexMaxDocuments,
-			// Explicit: rag.Config reads a zero OverlapTokens as "no overlap".
-			ChunkTokens:   rag.DefaultChunkTokens,
-			OverlapTokens: rag.DefaultOverlapTokens,
-			Logger:        logger,
-		})
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	// The demo registry covers the configured demo sources plus the knowledge
-	// base. Nil means no demo workspace. The knowledge base lives only here so
-	// demo content never leaks into answers about a user's own data.
+	// The demo registry covers the configured demo sources. Nil means no demo
+	// workspace.
 	var registry *tools.Registry
 	if cfg.HasDemoWorkspace() {
 		var demoTools []tools.Tool
@@ -190,20 +150,6 @@ func build(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, logger *
 		}
 		if gmailClient != nil {
 			demoTools = append(demoTools, gmail.NewTools(gmailClient)...)
-		}
-
-		// No indexer means no corpus and no query embedder, so no tool.
-		if indexer != nil {
-			knowledgeBase, kbErr := rag.NewSearchTool(rag.SearchConfig{
-				DB:       pool,
-				Embedder: provider,
-				Sources:  indexer.Sources(),
-				Logger:   logger,
-			})
-			if kbErr != nil {
-				return nil, kbErr
-			}
-			demoTools = append(demoTools, knowledgeBase)
 		}
 
 		registry, err = tools.NewRegistry(demoTools...)
@@ -244,8 +190,7 @@ func build(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, logger *
 		Logger:               logger,
 	}
 	if opts.BYOK {
-		// Completions run on the run owner's key. Embeddings stay on the server
-		// provider: they read the server's index.
+		// Completions run on the run owner's key.
 		agentConfig.ProviderForUser = func(ctx context.Context, userID uuid.UUID) (llm.Provider, error) {
 			userProvider, key, err := keyService.Get(ctx, userID)
 			// Only unrecoverable key errors become ErrLLMKeyUnavailable (fails the run);
@@ -260,10 +205,9 @@ func build(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, logger *
 				return nil, fmt.Errorf("%w: provider %q is not implemented", agent.ErrLLMKeyUnavailable, userProvider)
 			}
 			return llm.NewOpenAI(llm.OpenAIConfig{
-				APIKey:         key,
-				BaseURL:        cfg.OpenAIBaseURL,
-				DefaultModel:   cfg.LLMModel,
-				EmbeddingModel: cfg.EmbeddingModel,
+				APIKey:       key,
+				BaseURL:      cfg.OpenAIBaseURL,
+				DefaultModel: cfg.LLMModel,
 			}), nil
 		}
 
@@ -300,7 +244,6 @@ func build(ctx context.Context, pool *pgxpool.Pool, cfg *config.Config, logger *
 		JiraClient:        jiraClient,
 		NotionClient:      notionClient,
 		GmailClient:       gmailClient,
-		Indexer:           indexer,
 		Registry:          registry,
 		Orchestrator:      orchestrator,
 		ConnectionBuilder: connectionBuilder,

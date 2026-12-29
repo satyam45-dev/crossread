@@ -45,12 +45,6 @@ function compactArgs(args: unknown): string {
   return text.length > 120 ? text.slice(0, 120) + "…" : text;
 }
 
-// jira_search_issues → jira; the knowledge-base tool has no prefix.
-export function sourceOf(tool: string): string {
-  const p = tool.split("_")[0];
-  return p === "jira" || p === "notion" || p === "gmail" ? p : "knowledge_base";
-}
-
 export function ToolCallCard({ call, step, last = false }: { call: ToolCallView; step?: number; last?: boolean }) {
   const failed = call.done && call.status !== "ok";
   return (
@@ -67,7 +61,7 @@ export function ToolCallCard({ call, step, last = false }: { call: ToolCallView;
       <details className="group min-w-0 flex-1 rounded-xl border border-border bg-card">
         <summary className="cursor-pointer list-none rounded-xl px-3 py-2.5 transition-colors hover:bg-accent/40 [&::-webkit-details-marker]:hidden">
         <div className="flex items-center gap-2">
-          <span className={cn("size-1.5 shrink-0 rounded-full", SOURCE_DOT[sourceOf(call.tool)])} aria-hidden="true" />
+          <span className={cn("size-1.5 shrink-0 rounded-full", SOURCE_DOT[call.tool.split("_")[0]] ?? "bg-muted-foreground")} aria-hidden="true" />
           <span className="truncate font-mono text-[12px]">{call.tool}</span>
           {call.done && call.latencyMs !== undefined && (
             <span className="nums ml-auto shrink-0 text-[11px] text-muted-foreground">{formatLatency(call.latencyMs)}</span>

@@ -22,11 +22,6 @@ type Querier interface {
 	CompleteAgentRun(ctx context.Context, arg CompleteAgentRunParams) (AgentRun, error)
 	// Single use; also deletes every other link for the address.
 	ConsumePasswordLink(ctx context.Context, tokenHash []byte) (string, error)
-	// Lets the agent tell an empty index from a query that matched nothing.
-	CountDocuments(ctx context.Context) (int64, error)
-	CountDocumentsBySource(ctx context.Context, source string) (int64, error)
-	// Same filters as ListDocuments so tab counts match the list.
-	CountDocumentsFiltered(ctx context.Context, arg CountDocumentsFilteredParams) ([]CountDocumentsFilteredRow, error)
 	// Hourly write limit, windowed on when the write went out (not proposed_at, which
 	// would let aged approvals bypass it). In-flight rows fall back to decided_at.
 	CountExecutedActionsSince(ctx context.Context, arg CountExecutedActionsSinceParams) (int64, error)
@@ -40,7 +35,6 @@ type Querier interface {
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (Conversation, error)
 	CreatePasswordLink(ctx context.Context, arg CreatePasswordLinkParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
-	DeleteChunksByDocument(ctx context.Context, documentID uuid.UUID) error
 	// Messages, runs and their traces cascade. Skipped (0 rows) while a run is
 	// still working on it; a run awaiting approval has no worker and may go.
 	DeleteConversation(ctx context.Context, arg DeleteConversationParams) (int64, error)
@@ -75,8 +69,6 @@ type Querier interface {
 	GetAgentRunSources(ctx context.Context, id uuid.UUID) ([]string, error)
 	// Ownership predicate in the query, not left to the handler.
 	GetConversation(ctx context.Context, arg GetConversationParams) (Conversation, error)
-	GetDocumentByID(ctx context.Context, id uuid.UUID) (Document, error)
-	GetDocumentBySourceExternalID(ctx context.Context, arg GetDocumentBySourceExternalIDParams) (Document, error)
 	// Expiry enforced here so expired and unknown tokens both return no rows.
 	GetSessionUserByTokenHash(ctx context.Context, tokenHash []byte) (GetSessionUserByTokenHashRow, error)
 	GetUserConnection(ctx context.Context, arg GetUserConnectionParams) (UserConnection, error)
@@ -88,8 +80,6 @@ type Querier interface {
 	InsertAgentAction(ctx context.Context, arg InsertAgentActionParams) (AgentAction, error)
 	InsertAgentRun(ctx context.Context, arg InsertAgentRunParams) (AgentRun, error)
 	InsertCitation(ctx context.Context, arg InsertCitationParams) (Citation, error)
-	// Embedding passed as text and cast in SQL, so pgx needn't know the extension's dynamic OID.
-	InsertDocumentChunk(ctx context.Context, arg InsertDocumentChunkParams) error
 	InsertEvalRun(ctx context.Context, arg InsertEvalRunParams) (EvalRun, error)
 	// Per-run numbering and dedupe. No-op update instead of DO NOTHING so the
 	// existing row (and its seq) is returned for reuse.
@@ -111,8 +101,6 @@ type Querier interface {
 	ListCitationsByRun(ctx context.Context, agentRunID uuid.UUID) ([]ListCitationsByRunRow, error)
 	// Pinned first (most recently pinned on top), then newest-updated.
 	ListConversationsByUser(ctx context.Context, userID uuid.UUID) ([]Conversation, error)
-	// NULL disables a filter. ILIKE is enough at this corpus size; snippets are cut in Go.
-	ListDocuments(ctx context.Context, arg ListDocumentsParams) ([]ListDocumentsRow, error)
 	ListEvalRuns(ctx context.Context) ([]EvalRun, error)
 	ListEvidenceByRun(ctx context.Context, agentRunID uuid.UUID) ([]Evidence, error)
 	// Pending rows past the TTL cutoff ($1).
@@ -146,9 +134,6 @@ type Querier interface {
 	// awaiting_approval -> running. Admits 'running' so a retried resume job can
 	// reclaim; terminal runs match nothing.
 	ResumeAgentRun(ctx context.Context, id uuid.UUID) (AgentRun, error)
-	// <=> is cosine distance, so similarity = 1 - distance, ordered ascending.
-	// The operator must match the index's vector_cosine_ops or the index is ignored.
-	SearchDocumentChunks(ctx context.Context, arg SearchDocumentChunksParams) ([]SearchDocumentChunksRow, error)
 	// Re-pinning keeps the original pin time; updated_at is left alone.
 	SetConversationPinned(ctx context.Context, arg SetConversationPinnedParams) (Conversation, error)
 	SetUserConnectionError(ctx context.Context, arg SetUserConnectionErrorParams) error
@@ -156,8 +141,6 @@ type Querier interface {
 	SetUserConnectionWrites(ctx context.Context, arg SetUserConnectionWritesParams) (int64, error)
 	SetUserDemoWorkspace(ctx context.Context, arg SetUserDemoWorkspaceParams) error
 	SetUserPassword(ctx context.Context, arg SetUserPasswordParams) error
-	// Last content change per source; "last refreshed" comes from River jobs instead.
-	SourceLastIndexed(ctx context.Context) ([]SourceLastIndexedRow, error)
 	// Admits 'running' so a retried job can reclaim; terminal runs return no rows (skip).
 	StartAgentRun(ctx context.Context, id uuid.UUID) (AgentRun, error)
 	// Compare-and-swap on the ciphertext for refresh-token rotation. Zero rows means
@@ -165,8 +148,6 @@ type Querier interface {
 	SwapUserConnectionCredentials(ctx context.Context, arg SwapUserConnectionCredentialsParams) (int64, error)
 	TouchConversation(ctx context.Context, id uuid.UUID) error
 	TouchSession(ctx context.Context, id uuid.UUID) error
-	// Only called when content_hash changed; the indexer skips unchanged docs.
-	UpsertDocument(ctx context.Context, arg UpsertDocumentParams) (Document, error)
 	// Conflict on email so an existing account gains its Google identity, not a duplicate.
 	UpsertGoogleUser(ctx context.Context, arg UpsertGoogleUserParams) (User, error)
 	// Idempotent by email.

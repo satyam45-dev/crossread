@@ -177,7 +177,7 @@ func TestCrossOriginStateChangesAreRefused(t *testing.T) {
 		{"POST from a sandboxed page (Origin: null)", http.MethodPost, "null", true},
 		{"POST from a prefix-spoofed origin", http.MethodPost, testFrontendOrigin + ".evil.example", true},
 		{"POST from the frontend", http.MethodPost, testFrontendOrigin, false},
-		{"POST with no Origin (curl, make index)", http.MethodPost, "", false},
+		{"POST with no Origin (curl)", http.MethodPost, "", false},
 		{"GET from another site (CORS hides the response)", http.MethodGet, "https://evil.example", false},
 	}
 	for _, tt := range tests {

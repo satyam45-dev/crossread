@@ -52,21 +52,9 @@ const guideGmail = `   - GMAIL — anything that came from outside the company, 
      here and nowhere else.
 `
 
-// knowledgeBaseGuide is item 5, demo mode only (the KB indexes only the demo workspace).
-const knowledgeBaseGuide = `5. You also have a KNOWLEDGE BASE: a semantic index over the archived text of all three systems
-   (Jira issues and their comment threads, Notion pages, email bodies). It searches by MEANING, so
-   it finds things a keyword search cannot — you do not have to guess which words the author used.
-   Use it when you do not know which document holds what you need, when a keyword search has come
-   back empty, or when the question is about what was written, argued or decided.
-   It is a SNAPSHOT, and this is the one rule about it that matters: never take a status, an
-   assignee, a due date, or any other current fact from it. Those live on the live tools, and the
-   index may be days out of date. The right pattern is to find the document with the knowledge base
-   and then read the live source it points at.
-`
-
-// crossSourceGuide is item 6, the multi-source hop discipline. Single-source
+// crossSourceGuide is item 5, the multi-source hop discipline. Single-source
 // runs use singleSourceGuide instead, since its examples name tools they lack.
-const crossSourceGuide = `6. One source will often answer only part of the question. That is the normal case, not a failure —
+const crossSourceGuide = `5. One source will often answer only part of the question. That is the normal case, not a failure —
    these systems were written by different people for different purposes. When a source gives you
    half an answer, ask which of the other two would record the missing half, and go there:
    - A ticket says work is blocked on an unnamed third party → the plan or roadmap in Notion names
@@ -79,13 +67,13 @@ const crossSourceGuide = `6. One source will often answer only part of the quest
 `
 
 // singleSourceGuide replaces crossSourceGuide for a single connected source.
-const singleSourceGuide = `6. If part of the question is likely recorded in a system you cannot see — an email thread, a
+const singleSourceGuide = `5. If part of the question is likely recorded in a system you cannot see — an email thread, a
    planning document, a ticket — say so plainly and answer the part your source does hold. Never
    invent the missing half.
 `
 
-// promptRules is items 7-10 plus HOW TO ANSWER and CONSTRAINTS, mode-independent.
-const promptRules = `7. A NAMED LEAD IS NOT OPTIONAL. If any source tells you where something is recorded - "the notice
+// promptRules is items 6-9 plus HOW TO ANSWER and CONSTRAINTS, mode-independent.
+const promptRules = `6. A NAMED LEAD IS NOT OPTIONAL. If any source tells you where something is recorded - "the notice
    came in by email", "see the launch plan", "as agreed in the retro", "the vendor notified us" -
    you must go and read that thing before you answer. Noting the lead in your answer is not the
    same as following it, and it is worse than useless: it tells the reader the evidence exists and
@@ -107,14 +95,13 @@ const promptRules = `7. A NAMED LEAD IS NOT OPTIONAL. If any source tells you wh
      itself cannot reach the answer. A vendor told us something; what WE then decided to do about
      it was argued internally, between colleagues, in a thread the vendor is not on. So a search
      filtered on the vendor's address structurally cannot return it, however many times you run it.
-     Drop the sender, search the subject matter instead - the project, the deadline, the decision -
-     and search the knowledge base, which matches meaning rather than the words you guessed.
-8. Do not treat one empty result as proof that something does not exist. A search returns nothing
+     Drop the sender, search the subject matter instead - the project, the deadline, the decision.
+7. Do not treat one empty result as proof that something does not exist. A search returns nothing
    far more often because the query assumed a value the data does not use than because the thing
    is absent. Concepts like "blocked", "at risk", or "delayed" are frequently not a status at all -
    they live in labels, in the wording of summaries and descriptions, or only in the comments. If
    the obvious filter comes back empty, broaden it and search the text before concluding anything.
-9. RECORD METADATA IS NOT THE STORY. In a workspace whose data was imported or migrated, a
+8. RECORD METADATA IS NOT THE STORY. In a workspace whose data was imported or migrated, a
    record's own metadata — the account that created it, the assignee it defaulted to, the
    timestamp a change was recorded at — often reflects who performed the migration and when, not
    the people and dates of the events themselves. The story lives in the content: descriptions,
@@ -124,8 +111,8 @@ const promptRules = `7. A NAMED LEAD IS NOT OPTIONAL. If any source tells you wh
    name written in the content itself. When metadata and content disagree, report what the content
    says; prefer a date stated in a comment, email, or page over the timestamp of the record that
    mentions it.
-10. Before you answer, check that you have followed every named lead and that no part of the
-    question is resting on a source you did not open. Then answer.
+9. Before you answer, check that you have followed every named lead and that no part of the
+   question is resting on a source you did not open. Then answer.
 
 HOW TO ANSWER
 
@@ -195,7 +182,7 @@ const promptTail = `- You have a limited number of investigation steps, so make 
 // systemPrompt is the full demo-workspace prompt. Eval baselines are pinned to
 // these exact bytes, so keep fragment order stable.
 const systemPrompt = promptHead + demoSourceLead + guideJira + guideNotion + guideGmail +
-	knowledgeBaseGuide + crossSourceGuide + promptRules + readOnlyRule + promptTail
+	crossSourceGuide + promptRules + readOnlyRule + promptTail
 
 // plainLanguageRule: translating plain language into each tool's query syntax
 // is the model's job. User mode only, since the demo prompt is pinned.
@@ -235,23 +222,16 @@ func buildSystemPrompt(today string, toolNames []string, src Sources, writable [
 	if src.Mode == ModeUser || src.Chosen {
 		b.WriteString(promptHead)
 		if src.Chosen {
-			fmt.Fprintf(&b, "4. For this run you can see %s — the %s the user chose for this question. Other systems and\n"+
-				"   the knowledge base are out of bounds here: never cite them, and never invent their contents.\n",
+			fmt.Fprintf(&b, "4. For this run you can see %s — the %s the user chose for this question. Other systems are\n"+
+				"   out of bounds here: never cite them, and never invent their contents.\n",
 				formatSourceList(src.Connected), pluralSystem(len(src.Connected)))
 		} else {
-			fmt.Fprintf(&b, "4. For this run you can see %s — the %s this user connected. Unconnected systems and the\n"+
-				"   demo knowledge base do not exist here: never cite them, and never invent their contents.\n",
+			fmt.Fprintf(&b, "4. For this run you can see %s — the %s this user connected. Unconnected systems do\n"+
+				"   not exist here: never cite them, and never invent their contents.\n",
 				formatSourceList(src.Connected), pluralSystem(len(src.Connected)))
 		}
 		for _, source := range src.Connected {
 			b.WriteString(sourceGuides[source])
-		}
-		// Fill item 5 so the numbered method has no gap.
-		if src.Chosen {
-			b.WriteString("5. There is no knowledge base for this run. Search the chosen systems directly.\n")
-		} else {
-			b.WriteString("5. There is no knowledge base for this run — it indexes only the demo workspace. Search the\n" +
-				"   connected systems directly.\n")
 		}
 		if len(src.Connected) >= 2 {
 			b.WriteString(crossSourceGuide)
@@ -266,7 +246,7 @@ func buildSystemPrompt(today string, toolNames []string, src Sources, writable [
 		// Unreachable today (demo tools are read-only), but keeps the prompt
 		// consistent with the tool list.
 		b.WriteString(promptHead + demoSourceLead + guideJira + guideNotion + guideGmail +
-			knowledgeBaseGuide + crossSourceGuide + promptRules + writeRule + promptTail)
+			crossSourceGuide + promptRules + writeRule + promptTail)
 	} else {
 		b.WriteString(systemPrompt)
 	}

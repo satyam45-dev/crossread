@@ -155,15 +155,6 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 
-	// No demo workspace means nothing to index, so no index worker.
-	var indexWorker *jobs.IndexSourceWorker
-	if deps.Indexer != nil {
-		indexWorker, err = jobs.NewIndexSourceWorker(deps.Indexer, logger)
-		if err != nil {
-			return err
-		}
-	}
-
 	resumeWorker, err := jobs.NewResumeRunWorker(deps.Orchestrator, logger)
 	if err != nil {
 		return err
@@ -188,12 +179,10 @@ func run(logger *slog.Logger) error {
 	queue, err := jobs.New(jobs.Config{
 		Pool:         deps.Pool,
 		Worker:       worker,
-		IndexWorker:  indexWorker,
 		ResumeWorker: resumeWorker,
 		WriteWorker:  writeWorker,
 		ExpireWorker: expireWorker,
 		MaxWorkers:   cfg.AgentRunWorkers,
-		IndexWorkers: cfg.IndexWorkers,
 		WriteWorkers: cfg.WriteActionWorkers,
 		Logger:       logger,
 	})
@@ -206,14 +195,8 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	// Log what was registered, not what was configured.
-	indexWorkers := 0
-	if indexWorker != nil {
-		indexWorkers = cfg.IndexWorkers
-	}
 	logger.Info("queue workers started",
 		"agent_queue", jobs.AgentRunQueue, "agent_workers", cfg.AgentRunWorkers,
-		"index_queue", jobs.IndexSourceQueue, "index_workers", indexWorkers,
-		"indexing_enabled", indexWorker != nil,
 		"write_queue", jobs.WriteActionQueue, "write_workers", cfg.WriteActionWorkers,
 		"writes_enabled", writeWorker != nil,
 		"demo_sources", strings.Join(cfg.DemoSources(), ", "))
@@ -230,7 +213,6 @@ func run(logger *slog.Logger) error {
 		DB:             deps.Pool,
 		Enqueuer:       queue,
 		Model:          cfg.LLMModel,
-		IndexSources:   indexSourceNames(deps),
 		FrontendOrigin: cfg.FrontendOrigin,
 		Logger:         logger,
 
@@ -264,9 +246,7 @@ func run(logger *slog.Logger) error {
 		APIToken:                 cfg.AuthAPIToken,
 		BearerEmail:              cfg.DevUserEmail,
 		AllowedEmails:            lowered(cfg.AuthAllowedEmails),
-		AdminEmails:              lowered(cfg.AdminEmails),
 		RunsPerUserPerHour:       cfg.RunsPerUserPerHour,
-		IndexRefreshCooldown:     cfg.IndexRefreshCooldown,
 		ActionTTL:                cfg.ActionTTL,
 		WriteReadiness:           writeReadiness(deps),
 		OpenAIBaseURL:            cfg.OpenAIBaseURL,
@@ -414,12 +394,4 @@ func writeReadiness(deps *app.Deps) func(ctx context.Context, userID uuid.UUID, 
 		return nil
 	}
 	return deps.ConnectionBuilder.CheckWriteReadiness
-}
-
-// indexSourceNames lists sources POST /api/admin/index accepts; empty hides indexing.
-func indexSourceNames(deps *app.Deps) []string {
-	if deps.Indexer == nil {
-		return nil
-	}
-	return deps.Indexer.Sources()
 }

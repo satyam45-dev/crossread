@@ -483,7 +483,6 @@ func (t *getCommentsTool) Execute(ctx context.Context, args json.RawMessage) (to
 
 // fetchComments reads one issue's comment thread, oldest first, with the
 // thread's true total so "50 of 214" is distinguishable from exactly 50.
-// Shared with the indexing crawl.
 func (c *Client) fetchComments(ctx context.Context, key string) ([]comment, int, error) {
 	query := url.Values{}
 	query.Set("maxResults", strconv.Itoa(maxCommentsFetched))

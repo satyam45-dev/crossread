@@ -28,11 +28,9 @@ type OpenAIConfig struct {
 	BaseURL string
 	// DefaultModel is used when Request.Model is empty.
 	DefaultModel string
-	// EmbeddingModel is the model used by Embed.
-	EmbeddingModel string
 }
 
-// OpenAI is a Provider backed by the OpenAI chat completions and embeddings APIs.
+// OpenAI is a Provider backed by the OpenAI chat completions API.
 type OpenAI struct {
 	client openai.Client
 	cfg    OpenAIConfig
@@ -217,37 +215,6 @@ func toolParams(tools []ToolDef) ([]openai.ChatCompletionToolUnionParam, error) 
 		out = append(out, openai.ChatCompletionFunctionTool(fn))
 	}
 	return out, nil
-}
-
-func (o *OpenAI) Embed(ctx context.Context, texts []string) ([][]float32, error) {
-	if len(texts) == 0 {
-		return nil, nil
-	}
-
-	resp, err := o.client.Embeddings.New(ctx, openai.EmbeddingNewParams{
-		Model: openai.EmbeddingModel(o.cfg.EmbeddingModel),
-		Input: openai.EmbeddingNewParamsInputUnion{OfArrayOfStrings: texts},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("openai: embeddings: %w", err)
-	}
-	if len(resp.Data) != len(texts) {
-		return nil, fmt.Errorf("openai: embeddings: got %d vectors for %d inputs", len(resp.Data), len(texts))
-	}
-
-	// The API may return embeddings out of order; Index says where each belongs.
-	vectors := make([][]float32, len(texts))
-	for _, d := range resp.Data {
-		if d.Index < 0 || int(d.Index) >= len(vectors) {
-			return nil, fmt.Errorf("openai: embeddings: index %d out of range", d.Index)
-		}
-		v := make([]float32, len(d.Embedding))
-		for i, f := range d.Embedding {
-			v[i] = float32(f)
-		}
-		vectors[d.Index] = v
-	}
-	return vectors, nil
 }
 
 func (o *OpenAI) modelFor(req Request) string {

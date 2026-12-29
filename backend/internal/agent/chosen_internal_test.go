@@ -34,7 +34,7 @@ func stubRegistry(t *testing.T, names ...string) *tools.Registry {
 }
 
 func TestRestrictSources(t *testing.T) {
-	demo := []string{"gmail_search", "jira_search_issues", "jira_create_issue", "notion_search", "search_knowledge_base"}
+	demo := []string{"gmail_search", "jira_search_issues", "jira_create_issue", "notion_search"}
 	tests := []struct {
 		name      string
 		chosen    []string
@@ -46,7 +46,7 @@ func TestRestrictSources(t *testing.T) {
 		{name: "no choice keeps everything", chosen: nil, unchanged: true},
 		{name: "choosing every source keeps everything", chosen: []string{"gmail", "jira", "notion"}, unchanged: true},
 		{
-			name:      "one source drops the others and the knowledge base",
+			name:      "one source drops the others",
 			chosen:    []string{"jira"},
 			wantTools: []string{"jira_create_issue", "jira_search_issues"},
 			wantKept:  []string{"jira"},
@@ -96,7 +96,7 @@ func TestRestrictedPromptNamesOnlyTheChosenSources(t *testing.T) {
 	if !strings.Contains(p, "JIRA — the system the user chose for this question") {
 		t.Errorf("prompt does not name the chosen source:\n%s", p)
 	}
-	if strings.Contains(p, "knowledge base (search_knowledge_base)") || strings.Contains(p, "- GMAIL") {
+	if strings.Contains(p, "- GMAIL") {
 		t.Errorf("prompt still describes a source the run cannot reach:\n%s", p)
 	}
 }
