@@ -30,7 +30,7 @@ Ask *"Why was the payment integration delayed and how did it affect the launch d
 | Jira | projects, issue search, issues, comments, history | create, update, comment, change status |
 | Notion | page search, page content | create a page, append to a page |
 | Gmail | message search, messages | send an email, create a draft |
-| Knowledge base | semantic search over the indexed demo documents | none |
+| Knowledge base (demo workspace only) | semantic search over the indexed demo documents | none |
 
 There is no delete tool, and Notion writes never change existing content.
 
@@ -46,25 +46,17 @@ Three things run: the website on Vercel, one Go program on Render, and one Postg
 4. Every step is saved to `run_events` and streamed to the browser over SSE.
 5. A separate pass adds citations. Code drops any that point to a source the run never opened.
 
-### The agent loop
+Your own Jira, Notion and Gmail are always searched live. The vector search in the diagram serves only the demo workspace.
 
-![Agent loop: shrink old results if needed, ask the model, run its tool calls, repeat up to 12 steps, check the first draft once, then add citations](docs/architecture/agent-loop.svg)
+The diagram can be edited at excalidraw.com from [`architecture.excalidraw`](docs/architecture/architecture.excalidraw).
+
+### The agent loop
 
 There are 18 tools: 10 read and 8 propose a change. A run is bounded: at most 12 steps, 15 seconds per tool call with one retry, and a budget of about 80,000 tokens that compacts older results. Repeated tool calls are served from a cache. A failed tool call goes back to the model as text, so it can try another way. At the limit, the model answers with what it has.
 
 ### Changes that need approval
 
-![Approval flow: the agent proposes, the run pauses, a person approves, a separate job performs the write, and the run resumes](docs/architecture/approval.svg)
-
 The agent loop only holds tools that return a proposal, never the code that performs a write. Approval is one conditional update that checks the owner, the status and the 24-hour limit together. A separate job then claims the action before calling the other service, so an approved change is sent at most once.
-
-### Knowledge base
-
-![Search by meaning: documents are split into chunks, embedded and stored in pgvector, then the closest chunks are found for a question](docs/architecture/rag.svg)
-
-The index covers the demo workspace only. It is a snapshot, so the agent uses it to find a document and reads current facts, such as a status or a due date, from the live tools.
-
-The `.excalidraw` files next to the images in [`docs/architecture`](docs/architecture) can be edited at excalidraw.com.
 
 ### Safety
 
