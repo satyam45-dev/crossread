@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
   // instructions at the root, so a generated per-directory copy would compete
   // with them and churn in every diff.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
